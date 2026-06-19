@@ -1,0 +1,1598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Tide of Fortune</title>
+<style>
+  :root{
+    --bg:#0a1420;
+    --sea:#1c4f6b;
+    --sea-deep:#0d2738;
+    --wood:#4a3525;
+    --wood-light:#6b4e34;
+    --gold:#f4c44a;
+    --teal:#46c8d8;
+    --good:#46e08a;
+    --bad:#ff5d6c;
+    --warn:#ffae3b;
+    --text:#eaf2f8;
+    --text-dim:#8ba3b8;
+    --panel:rgba(12,24,36,0.78);
+    --panel-line:rgba(70,200,216,0.28);
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;
+     font-family:'Segoe UI',system-ui,-apple-system,sans-serif;}
+  html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);}
+  #app{position:fixed;inset:0;}
+  canvas{display:block;width:100%;height:100%;touch-action:none;}
+
+  /* ---------------- HUD ---------------- */
+  .hud{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;
+       justify-content:space-between;padding:max(12px,env(safe-area-inset-top)) 12px 12px;}
+  .topbar{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;}
+  .stat{pointer-events:auto;background:var(--panel);border:1px solid var(--panel-line);
+        border-radius:12px;padding:6px 11px;backdrop-filter:blur(8px);}
+  .stat .label{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim);}
+  .stat .value{font-size:clamp(15px,4vw,22px);font-weight:800;line-height:1.15;}
+  .stat .value.gold{color:var(--gold);}
+  .spacer{flex:1;}
+
+  /* water gauge */
+  .watergauge{pointer-events:auto;min-width:150px;flex:1;max-width:340px;}
+  .waterbar{height:14px;border-radius:8px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:5px;
+            border:1px solid rgba(255,255,255,.12);}
+  .waterfill{height:100%;width:25%;border-radius:8px;
+             background:linear-gradient(90deg,var(--teal),var(--sea));transition:width .5s ease,background .5s ease;}
+  .waterfill.warn{background:linear-gradient(90deg,var(--warn),#e07b2b);}
+  .waterfill.danger{background:linear-gradient(90deg,var(--bad),#c0392b);animation:pulse 1s infinite;}
+  @keyframes pulse{50%{filter:brightness(1.4);}}
+
+  /* ---------------- Bottom dock ---------------- */
+  .dock{pointer-events:auto;background:var(--panel);border:1px solid var(--panel-line);
+        border-radius:16px;padding:10px;backdrop-filter:blur(10px);}
+  .stations{display:flex;gap:7px;flex-wrap:wrap;justify-content:center;}
+  .station{flex:1 1 0;min-width:74px;max-width:150px;border:1px solid var(--panel-line);
+           border-radius:12px;padding:7px 6px 8px;text-align:center;cursor:pointer;
+           background:rgba(255,255,255,.03);transition:background .15s,border-color .15s,transform .08s;}
+  .station:active{transform:translateY(1px);}
+  .station.hot{border-color:var(--teal);background:rgba(70,200,216,.14);}
+  .station .ico{font-size:20px;line-height:1;}
+  .station .nm{font-size:11px;font-weight:700;letter-spacing:.03em;margin-top:2px;}
+  .station .desc{font-size:9.5px;color:var(--text-dim);margin-top:1px;line-height:1.2;}
+  .station .slots{display:flex;gap:3px;justify-content:center;flex-wrap:wrap;min-height:22px;margin-top:5px;}
+
+  .tray{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;min-height:30px;margin:8px 0 6px;}
+  .tray .hint{color:var(--text-dim);font-size:12px;align-self:center;}
+
+  .token{width:30px;height:30px;border-radius:7px;display:flex;align-items:center;justify-content:center;
+         font-weight:800;font-size:15px;cursor:pointer;color:#1a1208;user-select:none;
+         background:linear-gradient(180deg,#f7f3ea,#d9d2c2);border:1px solid #b8ad95;
+         box-shadow:0 2px 5px rgba(0,0,0,.35);transition:transform .08s;}
+  .token.mini{width:20px;height:20px;font-size:11px;border-radius:5px;}
+  .token.sel{outline:3px solid var(--teal);outline-offset:1px;transform:translateY(-2px) scale(1.08);}
+  .token:active{transform:scale(.92);}
+
+  .actions{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;}
+  .btn{border:none;cursor:pointer;font-weight:800;letter-spacing:.03em;border-radius:12px;
+       padding:12px 22px;font-size:clamp(14px,3.6vw,17px);color:#04130f;
+       background:linear-gradient(180deg,var(--teal),#2496a6);
+       box-shadow:0 5px 18px rgba(70,200,216,.4),inset 0 1px 0 rgba(255,255,255,.35);
+       transition:transform .08s,filter .15s;position:relative;overflow:hidden;}
+  .station{position:relative;overflow:hidden;}
+  .ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.32);
+          transform:scale(0);animation:rippleOut .52s linear forwards;pointer-events:none;}
+  @keyframes rippleOut{to{transform:scale(5);opacity:0;}}
+  .btn:active{transform:translateY(2px) scale(.98);}
+  .btn:disabled{filter:grayscale(.7) brightness(.55);cursor:default;}
+  .btn.alt{background:linear-gradient(180deg,#3a5870,#28435a);color:var(--text);}
+  .btn.gold{background:linear-gradient(180deg,var(--gold),#c9972a);color:#1a1208;}
+  .btn.small{padding:9px 14px;font-size:13px;}
+
+  /* ---------------- Banner ---------------- */
+  .banner{position:fixed;top:22%;left:5%;width:90%;text-align:center;pointer-events:none;
+          font-size:clamp(13px,3.4vw,18px);font-weight:600;opacity:0;color:var(--text);
+          text-shadow:0 3px 18px rgba(0,0,0,.7);}
+  .banner b{display:block;font-size:clamp(26px,8vw,52px);font-weight:900;margin-bottom:4px;letter-spacing:.02em;}
+  .banner.show{animation:pop 2.2s cubic-bezier(.2,.8,.2,1) forwards;}
+  @keyframes pop{0%{opacity:0;transform:translateY(20px) scale(.85);}
+                 12%{opacity:1;transform:translateY(0) scale(1.04);}
+                 25%{transform:scale(1);}80%{opacity:1;}100%{opacity:0;transform:translateY(-14px);}}
+
+  /* ---------------- Overlays (menu / shop / over) ---------------- */
+  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+           padding:18px;background:rgba(6,14,22,.72);backdrop-filter:blur(7px);z-index:20;}
+  .overlay.hidden{display:none;}
+  .card{width:min(440px,94vw);max-height:90vh;overflow:auto;background:var(--panel);
+        border:1px solid var(--panel-line);border-radius:18px;padding:22px;
+        box-shadow:0 20px 70px rgba(0,0,0,.6);}
+  .card h1{font-size:clamp(26px,7vw,40px);font-weight:900;letter-spacing:.01em;
+           background:linear-gradient(90deg,var(--teal),var(--gold));-webkit-background-clip:text;
+           background-clip:text;color:transparent;text-align:center;}
+  .card .tag{text-align:center;color:var(--text-dim);font-size:13px;margin:4px 0 16px;letter-spacing:.04em;}
+  .card h2{font-size:15px;margin:14px 0 8px;color:var(--teal);letter-spacing:.04em;}
+  .card p{font-size:13.5px;line-height:1.55;color:var(--text);margin-bottom:8px;}
+  .card .col{display:flex;flex-direction:column;gap:9px;}
+  .menu-btns{display:flex;flex-direction:column;gap:10px;margin-top:6px;}
+  .welcome{text-align:center;font-size:12.5px;color:var(--gold);margin-bottom:10px;}
+
+  .shopitem{display:flex;align-items:center;gap:10px;border:1px solid var(--panel-line);
+            border-radius:12px;padding:10px;background:rgba(255,255,255,.03);}
+  .shopitem .ico{font-size:24px;}
+  .shopitem .info{flex:1;}
+  .shopitem .info .t{font-weight:800;font-size:14px;}
+  .shopitem .info .d{font-size:11.5px;color:var(--text-dim);line-height:1.35;}
+  .shopitem .lvl{font-size:10px;color:var(--teal);}
+
+  /* ---------------- Coach (tutorial chatbot) ---------------- */
+  .coach{position:fixed;right:12px;bottom:12px;width:min(360px,92vw);pointer-events:none;z-index:30;
+         background:var(--panel);border:1px solid var(--panel-line);border-radius:16px;padding:14px;
+         backdrop-filter:blur(12px);box-shadow:0 14px 50px rgba(0,0,0,.55);
+         transform:translateY(48px);opacity:0;transition:opacity .38s ease,transform .38s cubic-bezier(.2,.8,.2,1);}
+  .coach.show{opacity:1;transform:translateY(0);pointer-events:auto;}
+  .coach .top{display:flex;align-items:center;gap:9px;margin-bottom:9px;}
+  .coach .av{width:30px;height:30px;border-radius:50%;flex:none;
+       background:radial-gradient(circle at 35% 30%,var(--teal),#0c4954);box-shadow:0 0 14px var(--teal);}
+  .coach .top b{font-size:14px;}
+  .coach .top .x{margin-left:auto;cursor:pointer;color:var(--text-dim);font-size:20px;line-height:1;padding:0 4px;}
+  .coach .msg{font-size:13.5px;line-height:1.55;max-height:42vh;overflow:auto;margin-bottom:10px;}
+  .coach .msg b{color:var(--teal);}
+  .coach .qs{display:flex;flex-wrap:wrap;gap:6px;}
+  .coach .q{cursor:pointer;border:1px solid var(--panel-line);background:rgba(70,200,216,.1);
+            color:var(--text);border-radius:9px;padding:6px 10px;font-size:12px;}
+  .coach .q:hover{background:rgba(70,200,216,.2);}
+  .coach .lang{margin-top:9px;display:flex;gap:6px;align-items:center;font-size:11px;color:var(--text-dim);}
+  .coach .lang button{cursor:pointer;border:1px solid var(--panel-line);background:transparent;
+            color:var(--text);border-radius:7px;padding:3px 8px;font-size:11px;}
+  .coach .lang button.on{background:var(--teal);color:#04130f;border-color:transparent;font-weight:700;}
+
+  .fab{position:fixed;right:12px;bottom:12px;z-index:25;pointer-events:auto;cursor:pointer;
+       width:48px;height:48px;border-radius:50%;border:1px solid var(--panel-line);
+       background:var(--panel);color:var(--teal);font-size:22px;font-weight:800;backdrop-filter:blur(8px);
+       box-shadow:0 6px 20px rgba(0,0,0,.4);}
+  .fab.hidden{display:none;}
+
+  .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(50% - 10px);
+         background:var(--panel);border:1px solid var(--panel-line);border-radius:10px;
+         padding:8px 14px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .25s;}
+  .toast.show{opacity:1;}
+
+  /* ---------- level-up float ---------- */
+  .lvlpop{position:fixed;left:50%;transform:translateX(-50%);top:36%;pointer-events:none;
+    font-size:clamp(20px,5.5vw,36px);font-weight:900;color:var(--gold);letter-spacing:.04em;
+    text-shadow:0 0 28px rgba(244,196,74,.85),0 3px 12px rgba(0,0,0,.8);
+    opacity:0;z-index:50;}
+  .lvlpop.fire{animation:lvlrise 2.6s cubic-bezier(.2,.8,.2,1) forwards;}
+  @keyframes lvlrise{
+    0%  {opacity:0;transform:translateX(-50%) translateY(10px) scale(.7);}
+    12% {opacity:1;transform:translateX(-50%) translateY(-8px) scale(1.15);}
+    55% {opacity:1;transform:translateX(-50%) translateY(-46px) scale(1.0);}
+    100%{opacity:0;transform:translateX(-50%) translateY(-90px) scale(.9);}}
+
+  /* ---------- intro ---------- */
+  .intro-dots{display:flex;gap:7px;justify-content:center;margin-bottom:14px;}
+  .intro-dot{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.18);transition:background .3s;}
+  .intro-dot.on{background:var(--teal);}
+  .intro-ico{font-size:52px;margin:8px 0 12px;line-height:1;}
+
+  /* ---------- water danger vignette ---------- */
+  .watervign{position:fixed;inset:0;pointer-events:none;z-index:6;border-radius:0;
+    opacity:0;transition:opacity .8s;}
+  .watervign.warn{opacity:1;box-shadow:inset 0 0 80px rgba(255,140,40,.28);}
+  .watervign.danger{opacity:1;box-shadow:inset 0 0 120px rgba(255,30,30,.5);
+    animation:vigpulse 1.4s ease-in-out infinite;}
+  @keyframes vigpulse{50%{box-shadow:inset 0 0 160px rgba(255,20,20,.7);}}
+
+  /* ---------- win glow ---------- */
+  .win-glow{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 55%,rgba(70,200,216,.24),transparent 68%);
+    pointer-events:none;z-index:19;opacity:0;transition:opacity 1.2s;}
+  .win-glow.show{opacity:1;}
+
+  /* ---------- pirate HP bar ---------- */
+  .pirate-hud{position:fixed;top:48%;left:50%;transform:translate(-50%,-50%);
+    pointer-events:none;z-index:11;text-align:center;display:none;}
+  .pirate-hud.show{display:block;}
+  .pirate-hud .plbl{font-size:11px;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--bad);margin-bottom:5px;font-weight:700;}
+  .pirate-hud .ptrack{width:220px;height:11px;background:rgba(255,255,255,.1);
+    border-radius:7px;overflow:hidden;border:1px solid rgba(255,80,80,.3);}
+  .pirate-hud .pfill{height:100%;background:linear-gradient(90deg,var(--bad),#ff2244);
+    border-radius:7px;transition:width .5s ease;}
+
+  /* ---------- cannonball impact shake ---------- */
+  #app.hit{animation:hitShake .4s ease-out;}
+  @keyframes hitShake{0%,100%{transform:none}
+    15%{transform:translate(-5px,3px)}30%{transform:translate(6px,-4px)}
+    45%{transform:translate(-6px,-2px)}60%{transform:translate(5px,4px)}80%{transform:translate(-3px,2px)}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<!-- ===== HUD ===== -->
+<div class="hud">
+  <div class="topbar">
+    <div class="stat"><div class="label">Round</div><div class="value" id="hRound">1</div></div>
+    <div class="stat"><div class="label">Gold</div><div class="value gold" id="hGold">0</div></div>
+    <div class="stat"><div class="label">Level</div><div class="value" id="hLevel">1</div></div>
+    <div class="stat" id="hDistWrap" style="display:none"><div class="label">To Harbor</div><div class="value" id="hDist">0%</div></div>
+    <div class="spacer"></div>
+    <div class="stat watergauge">
+      <div class="label">Water in the hull — <span id="hWaterPct">25</span>%</div>
+      <div class="waterbar"><div class="waterfill" id="hWaterFill"></div></div>
+    </div>
+  </div>
+
+  <div class="dock" id="dock">
+    <div class="stations" id="stations">
+      <div class="station" data-st="bail"><div class="ico">🪣</div><div class="nm">BAIL</div><div class="desc">remove water</div><div class="slots" id="sl-bail"></div></div>
+      <div class="station" data-st="repair"><div class="ico">🔨</div><div class="nm">REPAIR</div><div class="desc">slow the flood</div><div class="slots" id="sl-repair"></div></div>
+      <div class="station" data-st="loot"><div class="ico">💰</div><div class="nm">LOOT</div><div class="desc">earn gold</div><div class="slots" id="sl-loot"></div></div>
+      <div class="station" data-st="steer" id="stSteer"><div class="ico">🧭</div><div class="nm">STEER</div><div class="desc">toward harbor</div><div class="slots" id="sl-steer"></div></div>
+      <div class="station" data-st="fight" id="stFight" style="display:none;border-color:var(--bad)"><div class="ico">💣</div><div class="nm">FIGHT</div><div class="desc">repel pirates</div><div class="slots" id="sl-fight"></div></div>
+    </div>
+    <div class="tray" id="tray"><span class="hint">Press <b style="color:var(--teal)">ROLL</b> to cast your dice</span></div>
+    <div class="actions">
+      <button class="btn" id="btnRoll">ROLL DICE</button>
+      <button class="btn gold" id="btnEnd" disabled>END ROUND</button>
+      <button class="btn alt small" id="btnShop">⚓ Upgrades</button>
+      <button class="btn alt small" id="btnMenu">☰</button>
+    </div>
+  </div>
+</div>
+
+<div class="banner" id="banner"></div>
+<div class="toast" id="toast"></div>
+<div class="watervign" id="watervign"></div>
+<div class="lvlpop" id="lvlpop"></div>
+<div class="win-glow" id="winGlow"></div>
+<div class="pirate-hud" id="pirateHud"><div class="plbl">☠ Pirate Ship</div><div class="ptrack"><div class="pfill" id="pirateFill" style="width:100%"></div></div></div>
+
+<!-- ===== Intro (backstory) ===== -->
+<div class="overlay hidden" id="intro">
+  <div class="card" style="text-align:center;">
+    <div class="intro-dots" id="introDots"></div>
+    <div class="intro-ico" id="introIco"></div>
+    <h1 id="introTitle" style="margin-bottom:10px"></h1>
+    <p id="introText" style="margin:0 0 22px"></p>
+    <div style="display:flex;gap:10px;justify-content:center">
+      <button class="btn alt small" id="introPrev" style="visibility:hidden">← Back</button>
+      <button class="btn small" id="introNext">Next →</button>
+    </div>
+    <button class="btn alt small" id="introSkip" style="margin-top:10px;width:100%;opacity:.55;font-size:12px">Skip intro</button>
+  </div>
+</div>
+
+<!-- ===== Start / mode menu ===== -->
+<div class="overlay" id="menu">
+  <div class="card">
+    <h1>TIDE OF FORTUNE</h1>
+    <div class="tag">roll the dice · keep the ship afloat · strike it rich</div>
+    <div class="welcome" id="welcomeBack" style="display:none"></div>
+    <div class="menu-btns">
+      <button class="btn" id="menuResume" style="display:none">↩ Resume Voyage</button>
+      <button class="btn gold" id="modeHarbor">⛵ Voyage to Safe Harbor <span style="font-weight:600;font-size:12px">(has an ending)</span></button>
+      <button class="btn" id="modeEndless">🌊 Endless Seas <span style="font-weight:600;font-size:12px">(survive forever)</span></button>
+      <button class="btn alt small" id="howto">📖 How do I play?</button>
+    </div>
+    <p id="newgameNote" style="display:none;margin-top:12px;color:var(--warn);font-size:11.5px;text-align:center">
+      Starting a new voyage will end your current run.</p>
+    <p style="margin-top:14px;color:var(--text-dim);font-size:11.5px;text-align:center">
+      Works with touch and mouse. Plays on phones, tablets, computers and TVs.</p>
+  </div>
+</div>
+
+<!-- ===== Shop ===== -->
+<div class="overlay hidden" id="shop">
+  <div class="card">
+    <h1 style="font-size:26px">⚓ Quartermaster</h1>
+    <div class="tag">spend gold between rounds — you have <b style="color:var(--gold)" id="shopGold">0</b> gold</div>
+    <div class="col" id="shopList"></div>
+    <button class="btn small" id="shopClose" style="margin-top:14px;width:100%">Back to the deck</button>
+  </div>
+</div>
+
+<!-- ===== Game over / win ===== -->
+<div class="overlay hidden" id="over">
+  <div class="card">
+    <h1 id="overTitle">SHIPWRECKED</h1>
+    <div class="tag" id="overTag"></div>
+    <div class="col" id="overStats"></div>
+    <button class="btn gold" id="overRestart" style="margin-top:16px;width:100%">⚓ Restart Voyage</button>
+  </div>
+</div>
+
+<!-- ===== Coach (tutorial chatbot) ===== -->
+<button class="fab hidden" id="fab">?</button>
+<div class="coach" id="coach">
+  <div class="top"><span class="av"></span><b>Old Salt (your guide)</b><span class="x" id="coachX">×</span></div>
+  <div class="msg" id="coachMsg"></div>
+  <div class="qs" id="coachQs"></div>
+  <div class="lang">
+    <span>Language:</span>
+    <button data-lang="en" class="on">English</button>
+    <button data-lang="es">Español*</button>
+    <button data-lang="fr">Français*</button>
+    <span style="opacity:.7">*machine, may be imperfect</span>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/+esm",
+  "cannon-es": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/+esm"
+}}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
+
+/* =====================================================================
+   TIDE OF FORTUNE
+   Roll 3D dice → assign each die to Bail / Repair / Loot / Steer.
+   Water rises every round; keep it below 100% or you sink.
+   Two endings: Endless Seas (infinite) or Safe Harbor (finite → restart).
+   Single self-contained file. Three.js render + cannon-es dice physics.
+   ===================================================================== */
+
+const $ = id => document.getElementById(id);
+
+/* ---------------- Renderer / Scene / Camera ---------------- */
+const app = $('app');
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a1420);
+scene.fog = new THREE.FogExp2(0x0a1420, 0.022);
+
+const camera = new THREE.PerspectiveCamera(50,1,0.1,200);
+function frameCamera(){
+  const w=window.innerWidth,h=window.innerHeight,portrait=h>w;
+  renderer.setSize(w,h);
+  camera.aspect=w/h;
+  camera.position.set(0, portrait?8.5:7.2, portrait?10.5:9.2);
+  camera.fov = portrait?58:48;
+  camera.lookAt(0,0.2,-0.3);
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize',frameCamera);
+
+/* ---------------- Lighting ---------------- */
+const amb = new THREE.AmbientLight(0x5a7a98,1.3); scene.add(amb);
+const moon = new THREE.DirectionalLight(0xcfe6fb,1.7);
+moon.position.set(6,12,4); moon.castShadow=true;
+moon.shadow.mapSize.set(1024,1024);
+moon.shadow.camera.near=1; moon.shadow.camera.far=40;
+moon.shadow.camera.left=-8;moon.shadow.camera.right=8;moon.shadow.camera.top=8;moon.shadow.camera.bottom=-8;
+scene.add(moon);
+const lampL = new THREE.PointLight(0xffb55a,1.6,16,2); lampL.position.set(-3.4,2.6,2.6); scene.add(lampL);
+const lampR = new THREE.PointLight(0xffb55a,1.6,16,2); lampR.position.set(3.4,2.6,2.6); scene.add(lampR);
+
+/* ---------------- Ship ---------------- */
+const woodMat   = new THREE.MeshStandardMaterial({color:0x5a4129,roughness:0.82,metalness:0.05});
+const woodDark  = new THREE.MeshStandardMaterial({color:0x3a2a1a,roughness:0.85,metalness:0.04});
+const woodMat2  = new THREE.MeshStandardMaterial({color:0x7a5a38,roughness:0.78,metalness:0.05});
+const metalMat  = new THREE.MeshStandardMaterial({color:0x8a8f99,roughness:0.4,metalness:0.8});
+const ship = new THREE.Group(); scene.add(ship);
+const deckGroup = ship; // alias
+
+const DECK_HALF = 3.0; // nominal beam (used by ocean foam/flood sizing)
+// helper: a mesh placed at (x,y,z). (Never Object.assign onto .position/.rotation —
+// Three defines those as non-writable, which throws in strict-mode modules.)
+function meshAt(geo,mat,x,y,z){ const m=new THREE.Mesh(geo,mat); m.position.set(x||0,y||0,z||0); return m; }
+
+/* ===== Boat-shaped hull: pointed bow, curved sides, transom stern ===== */
+const SHIP={ zBow:-4.0, zStern:3.4, beam:3.0, depth:2.4 };
+function halfBeam(z){                                    // hull half-width at fore/aft position z
+  if(z<=0){ const a=-SHIP.zBow; return SHIP.beam*Math.sqrt(Math.max(0,1-(z/a)*(z/a))); } // elliptical bow
+  const u=Math.min(1,z/SHIP.zStern); return SHIP.beam*(1-0.42*Math.pow(u,1.5));          // tapering stern → transom
+}
+// deck rim loop (closed): bow tip → starboard → transom → port → back to bow
+const RIMN=22, rim=[[0,SHIP.zBow]];
+for(let i=1;i<=RIMN;i++){ const z=SHIP.zBow+(SHIP.zStern-SHIP.zBow)*(i/RIMN); rim.push([ halfBeam(z), z]); }
+for(let i=RIMN;i>=1;i--){ const z=SHIP.zBow+(SHIP.zStern-SHIP.zBow)*(i/RIMN); rim.push([-halfBeam(z), z]); }
+const hullShape=new THREE.Shape();
+hullShape.moveTo(rim[0][0],rim[0][1]);
+for(let i=1;i<rim.length;i++) hullShape.lineTo(rim[i][0],rim[i][1]);
+hullShape.closePath();
+// hull body (extruded boat outline, walls drop to the keel)
+const hullGeo=new THREE.ExtrudeGeometry(hullShape,{depth:SHIP.depth,bevelEnabled:false});
+hullGeo.rotateX(Math.PI/2); // lie flat: deck at y=0, hull extends down to y=-depth
+const hull=new THREE.Mesh(hullGeo,woodDark); hull.castShadow=true; hull.receiveShadow=true; ship.add(hull);
+// planked walkable deck cap at y=0
+const deckGeo=new THREE.ShapeGeometry(hullShape); deckGeo.rotateX(Math.PI/2);
+const deck=new THREE.Mesh(deckGeo,new THREE.MeshStandardMaterial({color:0x5a4129,roughness:0.82,side:THREE.DoubleSide}));
+deck.position.y=0.02; deck.receiveShadow=true; ship.add(deck);
+for(let xx=-2.2; xx<=2.21; xx+=0.55) ship.add(meshAt(new THREE.BoxGeometry(0.05,0.04,4.0),woodDark,xx,0.05,0.2)); // fore-aft plank seams
+// sheer line: bulwark sweeps up toward the bow, a touch lower at the stern (camera side)
+function railHeight(z){ let h=0.52;
+  if(z<-1.4) h+=0.5*Math.min(1,(-z-1.4)/2.4);
+  if(z> 2.0) h-=0.14*Math.min(1,(z-2.0)/1.4);
+  return h;
+}
+// bulwark wall as one ribbon mesh following the curved rim
+const wallPos=[];
+for(let i=0;i<rim.length;i++){ const a=rim[i], b=rim[(i+1)%rim.length], ha=railHeight(a[1]), hb=railHeight(b[1]);
+  wallPos.push(a[0],0,a[1], b[0],0,b[1], b[0],hb,b[1],  a[0],0,a[1], b[0],hb,b[1], a[0],ha,a[1]); }
+const wallGeo=new THREE.BufferGeometry();
+wallGeo.setAttribute('position',new THREE.Float32BufferAttribute(wallPos,3)); wallGeo.computeVertexNormals();
+const bulwark=new THREE.Mesh(wallGeo,new THREE.MeshStandardMaterial({color:0x4a3525,roughness:0.84,side:THREE.DoubleSide}));
+bulwark.receiveShadow=true; ship.add(bulwark);
+// smooth rail cap along the top edge, and a rubbing-strake wale on the hull
+ship.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim.map(p=>new THREE.Vector3(p[0],railHeight(p[1]),p[1])),true),rim.length*2,0.055,6,true),woodMat2));
+ship.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim.map(p=>new THREE.Vector3(p[0]*1.012,-0.5,p[1]),true),true),rim.length*2,0.075,6,true),woodDark));
+
+// --- mast, sail (billows), yard, crow's nest, flag, rigging ---
+const mast=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.2,6.6,12),woodMat2);
+mast.position.set(0,3.1,-0.8); mast.castShadow=true; ship.add(mast);
+const yard=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.08,4.6,8),woodMat2);
+yard.rotation.z=Math.PI/2; yard.position.set(0,4.8,-0.8); ship.add(yard);
+const sailGeo=new THREE.PlaneGeometry(4.0,3.4,12,10);
+const sail=new THREE.Mesh(sailGeo,new THREE.MeshStandardMaterial({color:0xe8e0cf,roughness:0.92,metalness:0,side:THREE.DoubleSide}));
+sail.position.set(0,3.05,-0.8); sail.castShadow=false; ship.add(sail); // origin at the mast; billows only forward so it can't clip back through the mast
+const sailBase=sailGeo.attributes.position.array.slice();
+const nest=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.32,0.42,10,1,true),woodMat2);
+nest.position.set(0,5.8,-0.8); ship.add(nest);
+const flagGeo=new THREE.PlaneGeometry(0.95,0.5,8,1);
+const flag=new THREE.Mesh(flagGeo,new THREE.MeshStandardMaterial({color:0x46c8d8,emissive:0x0a3138,emissiveIntensity:0.5,side:THREE.DoubleSide}));
+flag.position.set(0.52,6.4,-0.8); ship.add(flag);
+const flagGeoBase=flagGeo.attributes.position.array.slice();
+const ropeMat=new THREE.LineBasicMaterial({color:0x241a12});
+function rope(a,b){ship.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([a,b]),ropeMat));}
+rope(new THREE.Vector3(0,6.0,-0.8),new THREE.Vector3(0,0.5,-3.4));   // forestay
+rope(new THREE.Vector3(0,6.0,-0.8),new THREE.Vector3(0,0.5, 3.0));   // backstay
+rope(new THREE.Vector3(0,5.8,-0.8),new THREE.Vector3(-2.7,0.6,-0.6)); // shrouds
+rope(new THREE.Vector3(0,5.8,-0.8),new THREE.Vector3( 2.7,0.6,-0.6));
+rope(new THREE.Vector3(-2.3,4.8,-0.8),new THREE.Vector3(-2.4,0.6,1.0));
+rope(new THREE.Vector3( 2.3,4.8,-0.8),new THREE.Vector3( 2.4,0.6,1.0));
+
+// --- lanterns (real housings) on stern posts ---
+function lantern(x,z){
+  const g=new THREE.Group();
+  g.add(meshAt(new THREE.ConeGeometry(0.16,0.14,8),metalMat,0,0.2,0));
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.12,0.3,8,1,true),metalMat));
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.09,10,10),
+    new THREE.MeshStandardMaterial({color:0xfff0c0,emissive:0xffb24a,emissiveIntensity:2.6})));
+  g.add(meshAt(new THREE.CylinderGeometry(0.13,0.1,0.06,8),metalMat,0,-0.18,0));
+  g.position.set(x,1.1,z); ship.add(g);
+}
+const lanZ=2.9, lanX=halfBeam(lanZ)-0.18;
+for(const sx of [-lanX, lanX]){
+  const post=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,1.7,8),woodMat2);
+  post.position.set(sx,0.85,lanZ); ship.add(post);
+  lantern(sx,lanZ);
+}
+lampL.position.set(-lanX,1.5,lanZ);
+lampR.position.set( lanX,1.5,lanZ);
+
+/* ---------------- Ship detailing (clutter that sits ON the curved hull) ---------------- */
+// bowsprit spar jutting forward from the prow
+const bowsprit=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.1,2.4,8),woodMat2);
+bowsprit.rotation.x=Math.PI/2.3; bowsprit.position.set(0,0.55,SHIP.zBow-0.6); bowsprit.castShadow=true; ship.add(bowsprit);
+// side CANNONS poking out through the curved bulwark (x follows the hull beam)
+function cannon(side,z){
+  const g=new THREE.Group();
+  const tube=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.11,0.6,12),new THREE.MeshStandardMaterial({color:0x2b2b32,metalness:0.7,roughness:0.4}));
+  tube.rotation.z=Math.PI/2; g.add(tube);
+  const carriage=new THREE.Mesh(new THREE.BoxGeometry(0.28,0.18,0.3),woodDark); carriage.position.y=-0.16; g.add(carriage);
+  g.position.set(side*(halfBeam(z)-0.05),0.4,z); g.traverse(o=>{ if(o.isMesh) o.castShadow=true; }); ship.add(g);
+}
+for(const z of [-1.4,-0.2,1.0]){ cannon(-1,z); cannon(1,z); }
+// barrels, crates and a coil of rope — deck clutter of a working ship (kept inboard)
+function barrel(x,z){
+  const b=new THREE.Group();
+  const bd=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,0.5,12),new THREE.MeshStandardMaterial({color:0x6b4a28,roughness:0.82}));
+  bd.position.y=0.25; b.add(bd);
+  for(const yy of [0.12,0.38]){ const r=new THREE.Mesh(new THREE.CylinderGeometry(0.235,0.235,0.04,12),metalMat); r.position.y=yy; b.add(r); }
+  b.position.set(x,0,z); b.traverse(o=>{ if(o.isMesh) o.castShadow=true; }); ship.add(b);
+}
+barrel(-2.3,-0.8); barrel(-2.05,-0.4);
+function crate(x,y,z,s){
+  const c=new THREE.Mesh(new THREE.BoxGeometry(s,s,s),new THREE.MeshStandardMaterial({color:0x7a5a32,roughness:0.85}));
+  c.position.set(x,y,z); c.rotation.y=Math.random()*0.4-0.2; c.castShadow=true; c.receiveShadow=true; ship.add(c);
+}
+crate(2.3,0.26,-0.5,0.5); crate(2.25,0.72,-0.52,0.4); crate(2.15,0.24,-0.05,0.44);
+const ropeCoil=new THREE.Mesh(new THREE.TorusGeometry(0.2,0.07,8,18),new THREE.MeshStandardMaterial({color:0x6b5a3a,roughness:0.9}));
+ropeCoil.rotation.x=-Math.PI/2; ropeCoil.position.set(1.9,0.07,2.0); ropeCoil.castShadow=true; ship.add(ropeCoil);
+
+/* ---------------- Island (distant goal) ---------------- */
+const islandGroup=new THREE.Group();
+const islandRockMat=new THREE.MeshStandardMaterial({color:0x5a7040,roughness:0.92});
+const islandSandMat=new THREE.MeshStandardMaterial({color:0xd4b483,roughness:0.95});
+// Main peak
+const islandPeak=new THREE.Mesh(new THREE.ConeGeometry(3.2,3.8,12),islandRockMat);
+islandPeak.position.set(0,0.2,0); islandGroup.add(islandPeak);
+// Low beach skirt
+const iBeach=new THREE.Mesh(new THREE.CylinderGeometry(4.2,3.8,0.6,16),islandSandMat); iBeach.position.y=-1.8; islandGroup.add(iBeach);
+// A couple of palm trees
+function iPalm(x,z){ const g=new THREE.Group();
+  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.17,2.2,6),new THREE.MeshStandardMaterial({color:0x7a5a2a,roughness:0.9}));
+  trunk.position.set(0,0.6,0); trunk.castShadow=true; g.add(trunk);
+  const fronds=new THREE.Mesh(new THREE.SphereGeometry(0.85,8,5),new THREE.MeshStandardMaterial({color:0x2a7a1a,roughness:0.85}));
+  fronds.scale.y=0.48; fronds.position.set(0,2.0,0); g.add(fronds);
+  g.position.set(x,-1.5,z); islandGroup.add(g); }
+iPalm(1.6,0.4); iPalm(-1.3,-0.2); iPalm(0.2,2.0);
+islandGroup.position.set(0,-1.2,-90);
+scene.add(islandGroup);
+
+/* ---------------- Pirate ship (appears during raid events) ---------------- */
+// A proper boat-shaped hull like the player's but darker, rougher and stripped of
+// any treasure/gold detail — meant to read as a menacing raider, not the hero ship.
+const pirateGroup=new THREE.Group();
+const pirHullMat=new THREE.MeshStandardMaterial({color:0x140a0a,roughness:0.92});
+const pirWoodMat=new THREE.MeshStandardMaterial({color:0x241410,roughness:0.9});
+const pirTrimMat=new THREE.MeshStandardMaterial({color:0x3a1d12,roughness:0.86});
+(function buildPirateHull(){
+  const PB={zBow:-3.2,zStern:2.8,beam:1.3,depth:1.2};
+  function hb(z){ if(z<=0){const a=-PB.zBow;return PB.beam*Math.sqrt(Math.max(0,1-(z/a)*(z/a)));}
+    const u=Math.min(1,z/PB.zStern);return PB.beam*(1-0.4*Math.pow(u,1.4)); }
+  const N=18, rim=[[0,PB.zBow]];
+  for(let i=1;i<=N;i++){const z=PB.zBow+(PB.zStern-PB.zBow)*(i/N);rim.push([hb(z),z]);}
+  for(let i=N;i>=1;i--){const z=PB.zBow+(PB.zStern-PB.zBow)*(i/N);rim.push([-hb(z),z]);}
+  const shp=new THREE.Shape(); shp.moveTo(rim[0][0],rim[0][1]);
+  for(let i=1;i<rim.length;i++)shp.lineTo(rim[i][0],rim[i][1]); shp.closePath();
+  const hg=new THREE.ExtrudeGeometry(shp,{depth:PB.depth,bevelEnabled:false}); hg.rotateX(Math.PI/2);
+  const h=new THREE.Mesh(hg,pirHullMat); h.castShadow=true; pirateGroup.add(h);
+  const dg=new THREE.ShapeGeometry(shp); dg.rotateX(Math.PI/2);
+  const dk=new THREE.Mesh(dg,pirWoodMat); dk.position.y=0.02; pirateGroup.add(dk);
+  pirateGroup.add(new THREE.Mesh(new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(rim.map(p=>new THREE.Vector3(p[0],0.42,p[1])),true),rim.length*2,0.05,5,true),pirTrimMat));
+})();
+// masts + tattered black sails
+const pirMast=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.12,4.6,8),pirTrimMat);
+pirMast.position.set(0,2.1,-0.4); pirMast.castShadow=true; pirateGroup.add(pirMast);
+const pirYard=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,2.6,6),pirTrimMat);
+pirYard.rotation.z=Math.PI/2; pirYard.position.set(0,3.4,-0.4); pirateGroup.add(pirYard);
+const pirSailMat=new THREE.MeshStandardMaterial({color:0x1b1414,roughness:0.96,side:THREE.DoubleSide});
+const pirSail=new THREE.Mesh(new THREE.PlaneGeometry(2.4,2.5),pirSailMat);
+pirSail.position.set(0,2.45,-0.4); pirateGroup.add(pirSail);
+// Skull & crossbones flag (dark cloth + bone-white skull)
+const pirFlag=new THREE.Mesh(new THREE.PlaneGeometry(0.7,0.42),new THREE.MeshStandardMaterial({color:0x0a0a0a,side:THREE.DoubleSide}));
+pirFlag.position.set(0.4,4.4,-0.4); pirateGroup.add(pirFlag);
+const pirSkull=new THREE.Mesh(new THREE.SphereGeometry(0.07,8,8),new THREE.MeshStandardMaterial({color:0xe8e6da,roughness:0.6}));
+pirSkull.position.set(0.4,4.42,-0.38); pirSkull.scale.z=0.5; pirateGroup.add(pirSkull);
+// broadside cannons on the side facing the player (-x)
+for(const z of [-1.2,0,1.2]){
+  const cb=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.09,0.5,10),new THREE.MeshStandardMaterial({color:0x1c1c22,metalness:0.7,roughness:0.4}));
+  cb.rotation.z=Math.PI/2; cb.position.set(-1.15,0.42,z); cb.castShadow=true; pirateGroup.add(cb); }
+// --- pirate crew: low-detail raiders with cutlasses, facing the player ---
+function makePirateCrew(x,z){
+  const g=new THREE.Group();
+  const coat=new THREE.MeshStandardMaterial({color:0x3a2233,roughness:0.82});
+  const skin=new THREE.MeshStandardMaterial({color:0xc2935f,roughness:0.7});
+  const dark=new THREE.MeshStandardMaterial({color:0x14100c,roughness:0.85});
+  g.add(meshAt(new THREE.CylinderGeometry(0.09,0.1,0.22,8),dark,0,0.12,0));   // legs
+  g.add(meshAt(new THREE.CylinderGeometry(0.11,0.14,0.34,8),coat,0,0.4,0));   // torso
+  g.add(meshAt(new THREE.SphereGeometry(0.1,10,10),skin,0,0.64,0));           // head
+  g.add(meshAt(new THREE.CylinderGeometry(0.125,0.125,0.04,10),dark,0,0.72,0)); // bandana
+  const arm=meshAt(new THREE.CylinderGeometry(0.03,0.03,0.26,6),coat,0.15,0.46,0.04); arm.rotation.z=-0.7; g.add(arm);
+  const sword=meshAt(new THREE.CylinderGeometry(0.012,0.012,0.36,5),metalMat,0.28,0.58,0.04); sword.rotation.z=-0.5; g.add(sword);
+  g.position.set(x,0.22,z); g.rotation.y=-Math.PI/2; // face the player (-x)
+  g.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
+  return g;
+}
+const pirateCrew=[ makePirateCrew(-0.45,-0.7), makePirateCrew(0.35,0.3), makePirateCrew(-0.2,1.3) ];
+pirateCrew.forEach(p=>pirateGroup.add(p));
+pirateGroup.position.set(9,-1.2,0); pirateGroup.visible=false;
+scene.add(pirateGroup);
+
+// Cannonball projectiles (pooled). Each ball carries a damage value: pirate salvo
+// balls (dmg>0) flood the player on impact; the player's own shots (dmg=0) don't.
+const CB_MAX=12, cbGeo=new THREE.BufferGeometry(), cbPos=new Float32Array(CB_MAX*3);
+for(let i=0;i<CB_MAX;i++) cbPos[i*3+1]=-999; // park unused balls offscreen
+cbGeo.setAttribute('position',new THREE.BufferAttribute(cbPos,3));
+const cbBalls=new THREE.Points(cbGeo,new THREE.PointsMaterial({color:0x101010,size:0.26,transparent:true,opacity:0,depthWrite:false}));
+scene.add(cbBalls);
+const cbVel=Array.from({length:CB_MAX},()=>new THREE.Vector3());
+const cbActive=new Array(CB_MAX).fill(false), cbLife=new Array(CB_MAX).fill(0), cbDmg=new Array(CB_MAX).fill(0);
+let pirateHP=0,pirateMaxHP=12,pirateActive=false,pendingFightPower=0;
+
+/* ---------------- Task props ---------------- */
+// BAIL: a bucket + a bilge puddle that shrinks while bailing
+const propBail=new THREE.Group();
+propBail.add(meshAt(new THREE.CylinderGeometry(0.2,0.15,0.3,12),woodMat2,0,0.15,0));
+const bailPuddle=new THREE.Mesh(new THREE.CircleGeometry(0.5,18),
+  new THREE.MeshStandardMaterial({color:0x2a6378,transparent:true,opacity:0.75,roughness:0.2,metalness:0.5}));
+bailPuddle.rotation.x=-Math.PI/2; bailPuddle.position.y=0.025; propBail.add(bailPuddle);
+propBail.position.set(-2.25,0,0.95); ship.add(propBail);
+// REPAIR: a hull patch board (kept inboard of the railing so it can't clip the wood)
+const propRepair=new THREE.Group();
+const patchBoard=meshAt(new THREE.BoxGeometry(0.55,0.42,0.1),new THREE.MeshStandardMaterial({color:0x8a6b3a,roughness:0.8}),0,0.22,0);
+patchBoard.rotation.z=0.18; propRepair.add(patchBoard);
+propRepair.position.set(2.25,0,0.95); ship.add(propRepair);
+// LOOT: a treasure chest with an opening lid
+const chest=new THREE.Group();
+chest.add(meshAt(new THREE.BoxGeometry(0.7,0.42,0.5),new THREE.MeshStandardMaterial({color:0x6b4a22,roughness:0.7}),0,0.21,0));
+const chestGold=new THREE.Mesh(new THREE.SphereGeometry(0.2,12,12),new THREE.MeshStandardMaterial({color:0xf4c44a,emissive:0xf4c44a,emissiveIntensity:0.4,metalness:0.6,roughness:0.3}));
+chestGold.position.set(0,0.32,0); chestGold.scale.y=0.45; chest.add(chestGold);
+const chestLid=new THREE.Group();
+chestLid.add(meshAt(new THREE.BoxGeometry(0.72,0.18,0.52),new THREE.MeshStandardMaterial({color:0x7a5526,roughness:0.7}),0,0.09,0.25));
+chestLid.position.set(0,0.42,-0.25); chest.add(chestLid);
+chest.position.set(-1.9,0,-2.1); ship.add(chest);
+// STEER: a ship's wheel
+const helm=new THREE.Group();
+helm.add(meshAt(new THREE.BoxGeometry(0.2,0.75,0.2),woodMat2,0,0.37,0));
+const helmWheel=new THREE.Group();
+helmWheel.add(new THREE.Mesh(new THREE.TorusGeometry(0.42,0.05,8,24),woodMat2));
+for(let i=0;i<8;i++){const a=i/8*Math.PI*2;
+  const spoke=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.9,6),woodMat2); spoke.rotation.z=a; helmWheel.add(spoke);
+  const h=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,0.18,6),woodMat2);
+  h.position.set(Math.cos(a)*0.5,Math.sin(a)*0.5,0); h.rotation.x=Math.PI/2; helmWheel.add(h);}
+helmWheel.add(new THREE.Mesh(new THREE.SphereGeometry(0.09,10,10),metalMat));
+helmWheel.position.set(0,0.95,0); helm.add(helmWheel);
+helm.position.set(0,0,2.4); ship.add(helm);
+
+/* ---------------- Sailor (the visible player) — more human, jointed limbs ---------------- */
+const sailor=new THREE.Group();
+const matSkin =new THREE.MeshStandardMaterial({color:0xe0b088,roughness:0.7});
+const matCoat =new THREE.MeshStandardMaterial({color:0x2f6f8f,roughness:0.7});
+const matCoat2=new THREE.MeshStandardMaterial({color:0x24566e,roughness:0.7});
+const matPant =new THREE.MeshStandardMaterial({color:0x39414a,roughness:0.8});
+const matBoot =new THREE.MeshStandardMaterial({color:0x20160e,roughness:0.85});
+const matHat  =new THREE.MeshStandardMaterial({color:0x14202a,roughness:0.7});
+// legs: hip group → upper thigh → knee pivot group → shin + boot
+const legL=new THREE.Group(), legR=new THREE.Group();
+const kneeL=new THREE.Group(), kneeR=new THREE.Group();
+for(const [g,kn,sx] of [[legL,kneeL,-0.1],[legR,kneeR,0.1]]){
+  g.add(meshAt(new THREE.CylinderGeometry(0.075,0.065,0.26,8),matPant,0,-0.13,0)); // thigh
+  kn.position.set(0,-0.26,0); // knee pivot at bottom of thigh
+  kn.add(meshAt(new THREE.CylinderGeometry(0.063,0.055,0.22,8),matPant,0,-0.11,0)); // shin
+  kn.add(meshAt(new THREE.BoxGeometry(0.13,0.08,0.21),matBoot,0,-0.23,0.04));       // boot
+  g.add(kn); g.position.set(sx,0.46,0);
+}
+// body
+const hips  =meshAt(new THREE.CylinderGeometry(0.19,0.17,0.18,10),matPant,0,0.5,0);
+const belt  =meshAt(new THREE.CylinderGeometry(0.205,0.205,0.07,12),matCoat2,0,0.6,0);
+const torso =meshAt(new THREE.CylinderGeometry(0.17,0.205,0.5,12),matCoat,0,0.83,0);
+const collar=meshAt(new THREE.CylinderGeometry(0.13,0.17,0.1,12),matCoat2,0,1.07,0);
+// head
+const neck=meshAt(new THREE.CylinderGeometry(0.06,0.06,0.08,8),matSkin,0,1.13,0);
+const head=meshAt(new THREE.SphereGeometry(0.15,14,14),matSkin,0,1.29,0);
+const nose=meshAt(new THREE.SphereGeometry(0.034,8,8),matSkin,0,1.28,0.15);
+const matEye=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.4});
+const matPupil=new THREE.MeshStandardMaterial({color:0x100800,roughness:0.3});
+const eyeL=meshAt(new THREE.SphereGeometry(0.027,8,8),matEye,-0.068,1.305,0.133);
+const eyeR=meshAt(new THREE.SphereGeometry(0.027,8,8),matEye, 0.068,1.305,0.133);
+const pupL=meshAt(new THREE.SphereGeometry(0.016,8,8),matPupil,-0.068,1.305,0.147);
+const pupR=meshAt(new THREE.SphereGeometry(0.016,8,8),matPupil, 0.068,1.305,0.147);
+const hatB=meshAt(new THREE.CylinderGeometry(0.24,0.24,0.03,14),matHat,0,1.37,0);
+const hatT=meshAt(new THREE.CylinderGeometry(0.155,0.16,0.15,14),matHat,0,1.45,0);
+// two-segment arms: shoulder pivot → upper arm → elbow pivot → forearm + hand
+function makeArm(side){
+  const sh=new THREE.Group(); sh.position.set(side*0.21,1.0,0);
+  sh.add(meshAt(new THREE.CylinderGeometry(0.052,0.046,0.3,8),matCoat,0,-0.15,0));
+  const el=new THREE.Group(); el.position.y=-0.3; sh.add(el);
+  el.add(meshAt(new THREE.CylinderGeometry(0.044,0.04,0.28,8),matSkin,0,-0.14,0));
+  el.add(meshAt(new THREE.SphereGeometry(0.06,8,8),matSkin,0,-0.3,0)); // hand
+  return {sh,el};
+}
+const A_L=makeArm(-1), A_R=makeArm(1);
+const armL=A_L.sh, armR=A_R.sh, elbowL=A_L.el, elbowR=A_R.el;
+const toolHolder=new THREE.Group(); toolHolder.position.y=-0.32; elbowR.add(toolHolder); // tool in right hand
+const toolBucket=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.078,0.15,10),woodMat2);
+const toolHammer=new THREE.Group();
+const hammerHandle=new THREE.Mesh(new THREE.CylinderGeometry(0.026,0.026,0.28,6),woodMat2);
+hammerHandle.rotation.z=Math.PI/2; toolHammer.add(hammerHandle);
+toolHammer.add(meshAt(new THREE.BoxGeometry(0.12,0.09,0.09),metalMat,0.15,0,0));
+toolBucket.visible=false; toolHammer.visible=false; toolHolder.add(toolBucket,toolHammer);
+sailor.add(legL,legR,hips,belt,torso,collar,neck,head,nose,eyeL,eyeR,pupL,pupR,hatB,hatT,armL,armR);
+sailor.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
+sailor.position.set(0,0,1.95); ship.add(sailor);
+sailor.userData={armL,armR,elbowL,elbowR,legL,legR,kneeL,kneeR};
+
+/* ---------------- Sailor animation (walks to stations, does the task) ---------------- */
+// helm stand is at z=1.95 — IN FRONT of the wheel (z=2.4) — so the sailor never paths through the wheel
+const taskPos={ bail:new THREE.Vector3(-2.0,0,0.95), repair:new THREE.Vector3(2.0,0,0.95),
+                loot:new THREE.Vector3(-1.9,0,-1.45), steer:new THREE.Vector3(0,0,1.95),
+                fight:new THREE.Vector3(1.9,0,-0.2) }; // starboard rail, cannons facing the pirate (+x)
+const HELM_POS=new THREE.Vector3(0,0,1.95);
+const WORK_DUR=2.6;  // each task lingers longer now
+let sQueue=[], sCur=null, sPhase='idle', sTimer=0, stepPhase=0;
+function queueTasks(list){ sQueue=list.slice(); }
+function lerpAngle(a,b,t){ let d=((b-a+Math.PI)%(Math.PI*2))-Math.PI; if(d<-Math.PI)d+=Math.PI*2; return a+d*Math.min(1,t); }
+function moveToward(tgt,dt,speed){
+  const dx=tgt.x-sailor.position.x, dz=tgt.z-sailor.position.z, dist=Math.hypot(dx,dz);
+  if(dist<0.08){ sailor.position.y=0; return true; }
+  const step=Math.min(dist,speed*dt);
+  sailor.position.x+=dx/dist*step; sailor.position.z+=dz/dist*step;
+  stepPhase+=dt*9; sailor.position.y=Math.abs(Math.sin(stepPhase))*0.04; // gentle walking bounce
+  return false;
+}
+function faceToward(tgt,dt){
+  const dx=tgt.x-sailor.position.x, dz=tgt.z-sailor.position.z;
+  if(Math.hypot(dx,dz)<0.02) return;
+  sailor.rotation.y=lerpAngle(sailor.rotation.y, Math.atan2(dx,dz), dt*7);
+}
+function resetLimbs(){
+  const u=sailor.userData;
+  ['armL','armR','legL','legR','elbowL','elbowR'].forEach(k=>{ u[k].rotation.x=0; u[k].rotation.z=0; });
+  u.kneeL.rotation.x=0; u.kneeR.rotation.x=0; sailor.rotation.z=0;
+}
+function setTool(w){ toolBucket.visible=(w==='bucket'); toolHammer.visible=(w==='hammer'); }
+function walkSwing(amp){
+  const s=Math.sin(stepPhase)*amp; const u=sailor.userData;
+  // Arms swing opposite phase to legs; elbow bends more on the forward-swinging arm
+  u.armL.rotation.x=s*0.65;  u.armR.rotation.x=-s*0.65;
+  u.elbowL.rotation.x=-0.18-Math.max(0, s)*0.38;
+  u.elbowR.rotation.x=-0.18-Math.max(0,-s)*0.38;
+  // Hips rock (looks like a proper gait)
+  sailor.rotation.z=s*0.04;
+  // Legs: hip rotation + knee bends on the trailing leg
+  u.legL.rotation.x=-s; u.legR.rotation.x=s;
+  u.kneeL.rotation.x=Math.max(0,-s)*1.05;  // left knee bends when left leg trails
+  u.kneeR.rotation.x=Math.max(0, s)*1.05;  // right knee bends when right leg trails
+}
+function workAnim(task,st){ const u=sailor.userData;
+  if(task==='bail'){ setTool('bucket'); const s=Math.sin(st*5);
+    u.armR.rotation.x=-0.5+s*0.8; u.elbowR.rotation.x=-0.6-Math.max(0,s)*0.6;
+    u.armL.rotation.x=-0.3; u.elbowL.rotation.x=-0.4;
+    bailPuddle.scale.setScalar(Math.max(0.12,1-st/WORK_DUR)); }
+  else if(task==='repair'){ setTool('hammer'); const s=Math.abs(Math.sin(st*6));
+    u.armR.rotation.x=-1.4+s*0.5; u.elbowR.rotation.x=-0.3-s*0.9;
+    u.armL.rotation.x=-0.7; u.elbowL.rotation.x=-0.5; }
+  else if(task==='loot'){ setTool(null);
+    // phase 0-0.7: crouch and reach down to grab handle
+    // phase 0.7-1.6: pull arms up, chest lid lifts
+    // phase 1.6-end: arms draw back as if tucking gold away, stand up
+    const p1=Math.min(1,st/0.7), p2=Math.min(1,Math.max(0,(st-0.7)/0.9)), p3=Math.min(1,Math.max(0,(st-1.6)/0.7));
+    u.armL.rotation.x=-0.5-p1*0.7+p2*1.1-p3*0.5;
+    u.armR.rotation.x=-0.5-p1*0.7+p2*1.1-p3*0.5;
+    u.elbowL.rotation.x=-0.3-p1*0.5+p2*0.3;
+    u.elbowR.rotation.x=-0.3-p1*0.5+p2*0.3;
+    // crouch: knees bend on the way down, straighten as they lift
+    u.kneeL.rotation.x=p1*0.55*(1-p2); u.kneeR.rotation.x=p1*0.55*(1-p2);
+    chestLid.rotation.x=Math.max(-1.3,-p2*1.5);
+    chestGold.position.y=0.32+p2*0.14-p3*0.1; }
+  else if(task==='steer'){ setTool(null); const s=Math.sin(st*3.5);
+    // hands grip at 9 o'clock (left) and 3 o'clock (right) — arms spread to sides
+    u.armL.rotation.x=-0.88+s*0.28; u.armR.rotation.x=-0.88-s*0.28;
+    u.armL.rotation.z= 0.42+s*0.06; // left arm spreads outward
+    u.armR.rotation.z=-0.42-s*0.06; // right arm spreads outward
+    u.elbowL.rotation.x=-0.42; u.elbowR.rotation.x=-0.42;
+    helmWheel.rotation.z+=0.26*s; // noticeably spinning
+    sailor.rotation.z=s*0.09; }
+  else if(task==='fight'){ setTool(null); const s=Math.max(0,Math.sin(st*9));
+    // turn to face the pirates (+x) and work the cannon — crouched, arms forward, recoil pulse
+    sailor.rotation.y += (Math.PI/2 - sailor.rotation.y)*0.25;
+    u.armL.rotation.x=-1.1; u.armR.rotation.x=-1.1+s*0.5;
+    u.elbowL.rotation.x=-0.4; u.elbowR.rotation.x=-0.4-s*0.5;
+    u.kneeL.rotation.x=0.35; u.kneeR.rotation.x=0.2;
+    sailor.rotation.z=s*0.06; }
+}
+function updateSailor(dt,t){
+  if(sPhase==='idle'){
+    const arrived=moveToward(HELM_POS,dt,2.4);
+    if(arrived){ sailor.rotation.y=lerpAngle(sailor.rotation.y,0,dt*4); // face the wheel (+z)
+      const u=sailor.userData; u.armL.rotation.x=u.armR.rotation.x=-1.0+Math.sin(t*1.4)*0.05;
+      u.elbowL.rotation.x=u.elbowR.rotation.x=-0.4; setTool(null);
+    } else { faceToward(HELM_POS,dt); walkSwing(0.4); }
+    helmWheel.rotation.z+=dt*0.12*Math.sin(t*0.5);
+    chestLid.rotation.x+=(0-chestLid.rotation.x)*Math.min(1,dt*3);
+    if(sQueue.length){ sCur=sQueue.shift(); sPhase='move'; }
+  } else if(sPhase==='move'){
+    const done=moveToward(taskPos[sCur],dt,2.6); faceToward(taskPos[sCur],dt); walkSwing(0.45);
+    if(done){ sPhase='work'; sTimer=0; }
+  } else if(sPhase==='work'){
+    sTimer+=dt; workAnim(sCur,sTimer);
+    if(sTimer>=WORK_DUR){ resetLimbs(); if(sCur==='bail') bailPuddle.scale.setScalar(0.12);
+      if(sCur==='fight') resolveFightHit(); // the hit lands now that he's manned the cannon
+      if(sQueue.length){ sCur=sQueue.shift(); sPhase='move'; } else sPhase='return'; }
+  } else if(sPhase==='return'){
+    const done=moveToward(HELM_POS,dt,2.6); faceToward(HELM_POS,dt); walkSwing(0.4);
+    if(done){ resetLimbs(); sPhase='idle'; }
+  }
+}
+
+/* ---------------- Ocean (animated waves + foam) ---------------- */
+const OCEAN_SEG=40, OCEAN_SIZE=150;
+const oceanGeo=new THREE.PlaneGeometry(OCEAN_SIZE,OCEAN_SIZE,OCEAN_SEG,OCEAN_SEG);
+oceanGeo.rotateX(-Math.PI/2);
+oceanGeo.setAttribute('color',new THREE.BufferAttribute(new Float32Array((OCEAN_SEG+1)*(OCEAN_SEG+1)*3),3));
+const ocean=new THREE.Mesh(oceanGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.32,metalness:0.5}));
+ocean.position.y=-1.2; scene.add(ocean); // no shadow-receive: huge plane, too costly for low-end GPUs
+const oceanBase=oceanGeo.attributes.position.array.slice();
+// colour channels (deep / mid / foam) kept as plain numbers — no per-frame allocation
+const C_DEEP=[0.039,0.149,0.212], C_MID=[0.110,0.373,0.494], C_FOAM=[0.682,0.914,0.914];
+function waveHeight(x,z,t){
+  const calm=Math.min(1,Math.max(0,(Math.hypot(x,z)-4)/6));
+  const amp=0.42+Math.min(1,state.water/100)*0.68; // 0.42 at 0% water → 1.10 at 100%
+  return calm*(Math.sin(x*0.25+t)*amp + Math.sin(z*0.32+t*0.85)*(amp*0.86) + Math.sin((x+z)*0.18+t*1.25)*(amp*0.62));
+}
+// foam ring at the waterline around the hull
+const foam=new THREE.Mesh(new THREE.RingGeometry(DECK_HALF+0.15,DECK_HALF+1.0,48),
+  new THREE.MeshBasicMaterial({color:0xbfeff0,transparent:true,opacity:0.32,side:THREE.DoubleSide}));
+foam.rotation.x=-Math.PI/2; foam.position.y=-1.15; foam.scale.set(1.0,1,1.35); scene.add(foam); // stretched along the keel to wrap the bow & stern
+// the THREAT: water flooding INSIDE the hull — parented to ship so it bobs/tilts with it
+const flood=new THREE.Mesh(new THREE.PlaneGeometry(3.0,5.2,6,8),
+  new THREE.MeshStandardMaterial({color:0x0b2d45,transparent:true,opacity:0,roughness:0.1,metalness:0.7}));
+flood.rotation.x=-Math.PI/2; flood.position.y=-0.65; ship.add(flood);
+function floodY(pct){ return -0.65+(pct/100)*0.85; } // starts below deck, rises to just above at 100%
+function floodOpacity(pct){ return pct<15?0:Math.min(0.82,(pct-15)/30); }
+
+// Wake V — two foam trails spreading from the stern (ship-parented so they bob with vessel)
+const wakeMat=new THREE.MeshBasicMaterial({color:0xc8eef2,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false});
+function makeWakeBlade(side){
+  const g=new THREE.Group();
+  g.position.set(side*0.8,-1.18,SHIP.zStern);
+  g.rotation.y=side*(Math.PI/5.8); // ~31° spread per side
+  const blade=new THREE.Mesh(new THREE.PlaneGeometry(0.9,5.4,1,6),wakeMat.clone());
+  blade.rotation.x=-Math.PI/2; blade.position.z=2.7;
+  g.add(blade); return g;
+}
+const wakeL=makeWakeBlade(-1), wakeR=makeWakeBlade(1);
+ship.add(wakeL,wakeR);
+
+/* ---------------- Rain ---------------- */
+const RAIN=260, rainGeo=new THREE.BufferGeometry(), rainPos=new Float32Array(RAIN*3);
+for(let i=0;i<RAIN;i++){ rainPos[i*3]=(Math.random()-0.5)*22; rainPos[i*3+1]=Math.random()*14; rainPos[i*3+2]=(Math.random()-0.5)*22-2; }
+rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPos,3));
+const rain=new THREE.Points(rainGeo,new THREE.PointsMaterial({color:0x9fc4dd,size:0.06,transparent:true,opacity:0.5}));
+scene.add(rain);
+
+/* ---------------- Win/celebration sparks ---------------- */
+const SP=90, spGeo=new THREE.BufferGeometry(), spPos=new Float32Array(SP*3);
+spGeo.setAttribute('position',new THREE.BufferAttribute(spPos,3));
+const spMat=new THREE.PointsMaterial({color:0xf4c44a,size:0.13,transparent:true,opacity:0,depthWrite:false});
+const sparks=new THREE.Points(spGeo,spMat); scene.add(sparks);
+let spVel=[],spLife=0;
+function burst(color){ spMat.color.set(color); spLife=1; spMat.opacity=1; spVel=[];
+  for(let i=0;i<SP;i++){ spPos[i*3]=0;spPos[i*3+1]=1.2;spPos[i*3+2]=0;
+    const a=Math.random()*6.28,e=Math.random()*1.4,s=2+Math.random()*4;
+    spVel.push(new THREE.Vector3(Math.cos(a)*Math.cos(e)*s,Math.sin(e)*s+2,Math.sin(a)*Math.cos(e)*s)); } }
+
+/* ---------------- Physics ---------------- */
+const world=new CANNON.World({gravity:new CANNON.Vec3(0,-24,0)});
+world.broadphase=new CANNON.SAPBroadphase(world); world.allowSleep=true;
+const mGround=new CANNON.Material('g'), mDie=new CANNON.Material('d');
+world.addContactMaterial(new CANNON.ContactMaterial(mGround,mDie,{friction:0.4,restitution:0.3}));
+const floorBody=new CANNON.Body({mass:0,material:mGround,shape:new CANNON.Plane()});
+floorBody.quaternion.setFromEuler(-Math.PI/2,0,0); world.addBody(floorBody);
+// containment walls (inward-facing)
+function wallPlane(nx,nz,px,pz){
+  const b=new CANNON.Body({mass:0,material:mGround,shape:new CANNON.Plane()});
+  const q=new CANNON.Quaternion(); const def=new CANNON.Vec3(0,0,1); const tgt=new CANNON.Vec3(nx,0,nz);
+  q.setFromVectors(def,tgt); b.quaternion.copy(q); b.position.set(px,0,pz); world.addBody(b);
+}
+// dice stay within a central rectangle that fits inside the boat at every z it covers
+const XB=2.15, ZB=2.0;
+wallPlane(0,-1,0,ZB); wallPlane(0,1,0,-ZB); wallPlane(-1,0,XB,0); wallPlane(1,0,-XB,0);
+
+/* ---------------- Dice ---------------- */
+const SIZE=0.78, half=SIZE/2, MAXD=6;
+function rrect(c,xx,yy,w,h,r){c.beginPath();c.moveTo(xx+r,yy);c.arcTo(xx+w,yy,xx+w,yy+h,r);
+  c.arcTo(xx+w,yy+h,xx,yy+h,r);c.arcTo(xx,yy+h,xx,yy,r);c.arcTo(xx,yy,xx+w,yy,r);c.closePath();}
+function pipTex(n){
+  const s=256,c=document.createElement('canvas');c.width=c.height=s;const x=c.getContext('2d');
+  x.fillStyle='#b3a684';x.fillRect(0,0,s,s);                       // edge/bevel tone fills the corners → reads rounded
+  const g=x.createLinearGradient(0,0,s,s);g.addColorStop(0,'#fcf8ef');g.addColorStop(1,'#e6dfce');
+  rrect(x,14,14,s-28,s-28,46);x.fillStyle=g;x.fill();              // ivory rounded face
+  const vg=x.createRadialGradient(s*0.42,s*0.36,s*0.08,s*0.5,s*0.5,s*0.6); // soft bevel light/shade
+  vg.addColorStop(0,'rgba(255,255,255,0.40)');vg.addColorStop(0.55,'rgba(255,255,255,0)');vg.addColorStop(1,'rgba(120,95,55,0.30)');
+  rrect(x,14,14,s-28,s-28,46);x.fillStyle=vg;x.fill();
+  const P=0.28,M=0.5,Q=0.72,L={1:[[M,M]],2:[[P,P],[Q,Q]],3:[[P,P],[M,M],[Q,Q]],
+    4:[[P,P],[Q,P],[P,Q],[Q,Q]],5:[[P,P],[Q,P],[M,M],[P,Q],[Q,Q]],6:[[P,P],[Q,P],[P,M],[Q,M],[P,Q],[Q,Q]]};
+  for(const [px,py] of L[n]){
+    x.beginPath();x.fillStyle='rgba(60,45,25,0.30)';x.arc(px*s+3,py*s+4,s*0.08,0,6.29);x.fill();   // pip drop-shadow
+    x.beginPath();x.fillStyle=(n>=5)?'#15616f':'#23211d';x.arc(px*s,py*s,s*0.08,0,6.29);x.fill();   // pip
+    x.beginPath();x.fillStyle='rgba(255,255,255,0.28)';x.arc(px*s-s*0.028,py*s-s*0.028,s*0.026,0,6.29);x.fill(); // glint
+  }
+  const t=new THREE.CanvasTexture(c);t.anisotropy=8;return t;
+}
+const faceVals=[1,6,2,5,3,4]; // +X,-X,+Y,-Y,+Z,-Z  (opposite faces sum to 7)
+const pipMaps=faceVals.map(v=>pipTex(v));
+function makeDieMats(){ return pipMaps.map(m=>new THREE.MeshStandardMaterial({
+  map:m, roughness:0.42, metalness:0.12, emissive:0x2bb2c4, emissiveIntensity:0 })); } // per-die so each can glow on its own
+const FACE=[{n:new THREE.Vector3(1,0,0),v:1},{n:new THREE.Vector3(-1,0,0),v:6},
+            {n:new THREE.Vector3(0,1,0),v:2},{n:new THREE.Vector3(0,-1,0),v:5},
+            {n:new THREE.Vector3(0,0,1),v:3},{n:new THREE.Vector3(0,0,-1),v:4}];
+const dieGeo=new THREE.BoxGeometry(SIZE,SIZE,SIZE);
+const haloGeo=new THREE.CircleGeometry(0.6,28);
+const dice=[]; // {mesh,body,mats,halo}
+for(let i=0;i<MAXD;i++){
+  const mats=makeDieMats();
+  const mesh=new THREE.Mesh(dieGeo,mats);
+  mesh.castShadow=true; mesh.visible=false; scene.add(mesh);
+  const halo=new THREE.Mesh(haloGeo,new THREE.MeshBasicMaterial({color:0x2bb2c4,transparent:true,opacity:0,
+    blending:THREE.AdditiveBlending,depthWrite:false}));
+  halo.rotation.x=-Math.PI/2; halo.visible=false; scene.add(halo);
+  const body=new CANNON.Body({mass:1,material:mDie,shape:new CANNON.Box(new CANNON.Vec3(half,half,half)),
+    linearDamping:0.1,angularDamping:0.12,allowSleep:true,sleepSpeedLimit:0.15,sleepTimeLimit:0.35});
+  world.addBody(body); body.sleep();
+  dice.push({mesh,body,mats,halo});
+}
+function readTop(body){
+  const q=new THREE.Quaternion(body.quaternion.x,body.quaternion.y,body.quaternion.z,body.quaternion.w);
+  const up=new THREE.Vector3(0,1,0); let best=-2,val=1;
+  for(const f of FACE){const d=f.n.clone().applyQuaternion(q).dot(up); if(d>best){best=d;val=f.v;}}
+  return val;
+}
+
+/* ---------------- Pirate raid helpers ---------------- */
+function updatePirateBar(){ $('pirateFill').style.width=(pirateHP/pirateMaxHP*100)+'%'; }
+// the five angles a salvo can come from, relative to the player ship
+const SALVO_DIRS={ left:{sx:-7,sz:0}, right:{sx:7,sz:0}, top:{sx:0,sz:-7}, topleft:{sx:-6,sz:-6}, topright:{sx:6,sz:-6} };
+function spawnBall(x,y,z,vx,vy,vz,dmg,life){
+  const idx=cbActive.indexOf(false); if(idx<0) return;
+  cbActive[idx]=true; cbLife[idx]=life; cbDmg[idx]=dmg;
+  cbPos[idx*3]=x; cbPos[idx*3+1]=y; cbPos[idx*3+2]=z; cbVel[idx].set(vx,vy,vz);
+  cbBalls.material.opacity=1;
+}
+// player's return fire — arcs from the starboard rail toward the pirate, harmless to us
+function firePlayerShot(){ const px=pirateGroup.position.x; spawnBall(1.9,0.6,0.2,(px-1.9),3.2,0,0,1.0); }
+// pirate bombardment — 1/2/3 sides commonly, 5 sides rarely; each ball floods on impact
+function firePirateSalvo(){
+  const r=Math.random(), count=r<0.34?1:r<0.62?2:r<0.85?3:5;
+  const dirs=['left','right','top','topleft','topright'].sort(()=>Math.random()-0.5).slice(0,count);
+  dirs.forEach((k,i)=>{ const d=SALVO_DIRS[k];
+    setTimeout(()=>{ if(!pirateActive) return;
+      spawnBall(d.sx,1.4,d.sz,(0-d.sx)+(Math.random()-0.5),1.6,(0-d.sz)+(Math.random()-0.5),4,1.0); sThunder();
+    }, i*200); });
+  return count;
+}
+// the player's hit only lands once the sailor has actually manned the cannons
+function resolveFightHit(){
+  if(!pirateActive) return;
+  firePlayerShot();
+  pirateHP=Math.max(0,pirateHP-pendingFightPower); updatePirateBar(); pendingFightPower=0;
+  if(pirateHP<=0) setTimeout(()=>endPirateRaid(true),700);
+}
+function startPirateRaid(){
+  pirateHP=pirateMaxHP=12; pirateActive=true;
+  pirateGroup.visible=true; pirateGroup.position.set(9,-1.2,0);
+  $('stFight').style.display=''; $('pirateHud').classList.add('show'); updatePirateBar();
+  setTimeout(()=>firePirateSalvo(),900); // opening volley
+}
+function endPirateRaid(won){
+  pirateActive=false; pirateGroup.visible=false;
+  $('stFight').style.display='none'; $('pirateHud').classList.remove('show');
+  if(won){ state.gold+=35; sCoin(); burst(0xff6644); banner('Pirates Repelled!','You looted their hold — +35 gold','var(--good)'); }
+  else { state.water=Math.min(99,state.water+10); sThunder(); banner('Broadside Hit!','The cannonade flooded the hold','var(--bad)'); }
+  refresh();
+}
+
+/* ---------------- Audio (synthesized) ---------------- */
+let actx=null; const ac=()=>actx||(actx=new (window.AudioContext||window.webkitAudioContext)());
+function tone(f,d,type='sine',v=0.2,to=null){const a=ac(),o=a.createOscillator(),g=a.createGain();
+  o.type=type;o.frequency.value=f;if(to)o.frequency.exponentialRampToValueAtTime(to,a.currentTime+d);
+  g.gain.value=v;g.gain.exponentialRampToValueAtTime(0.0001,a.currentTime+d);
+  o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+d);}
+function noise(d,cut,v){const a=ac();const b=a.createBuffer(1,a.sampleRate*d,a.sampleRate);const ch=b.getChannelData(0);
+  for(let i=0;i<ch.length;i++)ch[i]=(Math.random()*2-1)*Math.pow(1-i/ch.length,1.5)*v;
+  const s=a.createBufferSource();s.buffer=b;const f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=cut;
+  s.connect(f).connect(a.destination);s.start();}
+const sRoll=()=>noise(0.5,520,0.4);
+const sThunder=()=>noise(1.1,260,0.5);
+const sBail=()=>{tone(523,0.12,'triangle',0.22);setTimeout(()=>tone(784,0.18,'triangle',0.2),80);};
+const sCoin=()=>{tone(880,0.08,'square',0.14);setTimeout(()=>tone(1175,0.12,'square',0.14),70);};
+const sWin=()=>{[523,659,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,0.3,'triangle',0.26),i*130));};
+const sLose=()=>{tone(200,0.6,'sawtooth',0.22,70);};
+const sWarn=()=>tone(330,0.18,'square',0.16,250);
+const haptic=ms=>{ if(navigator.vibrate) navigator.vibrate(ms); };
+
+/* ---------------- Game state ---------------- */
+const SAVE_KEY='tide_save_v1';
+const state={
+  mode:'harbor', phase:'menu', round:1, gold:0, water:25, level:1, xp:0, xpNeed:100,
+  distance:0, distGoal:60, diceCount:3,
+  pumpLvl:0, hullLvl:0, lootLvl:0,
+  tokens:[], selected:null, rolling:false
+};
+function save(){
+  try{
+    const prev=load()||{};
+    const data={ seen:true,
+      bestRounds:Math.max(prev.bestRounds||0,state.round),
+      bestGold:Math.max(prev.bestGold||0,state.gold),
+      wins:(prev.wins||0)+(state._won?1:0) };
+    localStorage.setItem(SAVE_KEY,JSON.stringify(data));
+  }catch(e){}
+}
+function load(){ try{return JSON.parse(localStorage.getItem(SAVE_KEY));}catch(e){return null;} }
+function markSeen(){ try{ const p=load()||{}; p.seen=true; localStorage.setItem(SAVE_KEY,JSON.stringify(p)); }catch(e){} }
+
+/* derived helpers */
+const bailMult=()=>1+0.45*state.pumpLvl;
+const lootMult=()=>2+1*state.lootLvl;
+const baseRise=()=> state.mode==='endless'
+  ? Math.max(3, 10 + (state.round-1)*0.7 - state.hullLvl*2)
+  : Math.max(3, 11 - state.hullLvl*2);
+
+/* ---------------- HUD ---------------- */
+function refresh(){
+  $('hRound').textContent=state.round;
+  $('hGold').textContent=Math.floor(state.gold);
+  $('hLevel').textContent=state.level;
+  const w=Math.max(0,Math.min(100,state.water));
+  $('hWaterPct').textContent=Math.round(w);
+  const fill=$('hWaterFill'); fill.style.width=w+'%';
+  fill.className='waterfill'+(w>=80?' danger':w>=55?' warn':'');
+  $('watervign').className='watervign'+(w>=80?' danger':w>=55?' warn':'');
+  if(state.mode==='harbor'){ $('hDistWrap').style.display='';
+    $('hDist').textContent=Math.min(100,Math.round(state.distance/state.distGoal*100))+'%';
+    $('stSteer').style.display='';
+  } else { $('hDistWrap').style.display='none'; $('stSteer').style.display='none'; }
+}
+
+/* ---------------- Level-up popup ---------------- */
+function showLevelPop(lvl,extraDie){
+  const el=$('lvlpop');
+  el.textContent=extraDie?'LEVEL '+lvl+' — Extra Die! 🎲':'LEVEL '+lvl+'! ⭐';
+  el.classList.remove('fire'); void el.offsetWidth; el.classList.add('fire');
+  burst(0x46c8d8);
+}
+
+/* ---------------- Banner / toast ---------------- */
+function banner(main,sub,color){const b=$('banner');b.style.color=color||'var(--text)';
+  b.innerHTML=`<b>${main}</b>${sub||''}`;b.classList.remove('show');void b.offsetWidth;b.classList.add('show');}
+let toastT=null;
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');
+  clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),1400);}
+
+/* ---------------- Random sea events ---------------- */
+// Triggered at the start of some rounds. Bad ones are clamped to 99% so they never
+// sink you outright with no chance to react — they raise the stakes, not end the run.
+const EVENTS=[
+  {n:'Rogue Wave!',    d:'A wall of water crashes over the bow.',    c:'var(--bad)',  fx:s=>{s.water=Math.min(99,s.water+9);}},
+  {n:'Sprung a Leak!', d:'A plank gives way and the sea pours in.',  c:'var(--bad)',  fx:s=>{s.water=Math.min(99,s.water+6);}},
+  {n:'Storm Surge',    d:'The storm drives the tide higher.',        c:'var(--warn)', fx:s=>{s.water=Math.min(99,s.water+5);}},
+  {n:'Calm Waters',    d:'The sea settles and the bilge drains.',    c:'var(--good)', fx:s=>{s.water=Math.max(0,s.water-8);}},
+  {n:'Floating Cargo', d:'You haul in a crate drifting past.',       c:'var(--gold)', fx:s=>{s.gold+=16;}},
+  {n:'Lucky Find',     d:'A gold coin rolls out of the boards.',     c:'var(--gold)', fx:s=>{s.gold+=9;}},
+  {n:'Following Wind', d:'A fair wind fills the sail.',              c:'var(--teal)', fx:s=>{ if(s.mode==='harbor'){s.distance+=6;} else {s.gold+=11;} }},
+  {n:'Friendly Current',d:'A current nudges you toward port.',       c:'var(--teal)', fx:s=>{ if(s.mode==='harbor'){s.distance+=8;} else {s.water=Math.max(0,s.water-4);} }},
+  {n:'Pirate Raid!',   d:'A black-sailed ship bears down on you — man the cannons!', c:'var(--bad)', fx:()=>{}, isRaid:true},
+];
+function maybeEvent(){
+  if(state.phase!=='ready') return;
+  if(Math.random()>=0.42) return;            // ~42% chance
+  if(pirateActive) return;                   // no double-raid
+  const pool=EVENTS.filter(e=>!e.isRaid || state.round>3); // raids start after round 3
+  const e=pool[Math.floor(Math.random()*pool.length)];
+  if(e.isRaid){ startPirateRaid(); banner('☠ '+e.n, e.d, e.c); sThunder(); sWarn(); haptic([80,40,80]); return; }
+  e.fx(state); refresh();
+  banner('⚓ '+e.n, e.d, e.c);
+  const bad=(e.c==='var(--bad)'||e.c==='var(--warn)');
+  if(bad){ sThunder(); sWarn(); haptic([60,30,60]); } else { sCoin(); haptic(30); }
+}
+
+/* ---------------- Dice / token UI ---------------- */
+function placeDie(d,i,n){
+  d.body.wakeUp();
+  const cols=Math.ceil(Math.sqrt(n)); const x=(i%cols-(cols-1)/2)*1.1; const z=(Math.floor(i/cols)-0.5)*1.1;
+  d.body.position.set(x+(Math.random()-0.5)*0.3, 3+Math.random()*1.2, z+(Math.random()-0.5)*0.3);
+  d.body.quaternion.setFromEuler(Math.random()*6,Math.random()*6,Math.random()*6);
+  d.body.velocity.set((Math.random()-0.5)*2,-2,(Math.random()-0.5)*2);
+  d.body.angularVelocity.set((Math.random()-0.5)*20,(Math.random()-0.5)*20,(Math.random()-0.5)*20);
+}
+let settleFrames=0;
+function roll(){
+  if(state.rolling||state.phase!=='ready') return;
+  ac(); state.rolling=true; state.phase='rolling';
+  $('btnRoll').disabled=true; $('btnEnd').disabled=true;
+  state.tokens=[]; state.selected=null; renderTokens();
+  bailPuddle.scale.setScalar(1); // bilge fills back up for the new round
+  for(let i=0;i<state.diceCount;i++){ dice[i].mesh.visible=true; placeDie(dice[i],i,state.diceCount); }
+  for(let i=state.diceCount;i<MAXD;i++){ dice[i].mesh.visible=false; dice[i].body.sleep(); }
+  sRoll(); haptic(30); settleFrames=0;
+}
+function checkSettle(){
+  if(!state.rolling) return;
+  let moving=false;
+  for(let i=0;i<state.diceCount;i++){
+    if(dice[i].body.velocity.length()>0.1||dice[i].body.angularVelocity.length()>0.1){moving=true;break;}
+  }
+  settleFrames = moving?0:settleFrames+1;
+  if(settleFrames>14){
+    state.rolling=false; state.phase='assign';
+    state.tokens=[];
+    for(let i=0;i<state.diceCount;i++) state.tokens.push({id:i,value:readTop(dice[i].body),station:null});
+    renderTokens();
+    toast('Tap a station to send the next die there — or tap a die first to pick one');
+  }
+}
+const STATIONS=['bail','repair','loot','steer','fight'];
+function renderTokens(){
+  const tray=$('tray'); tray.innerHTML='';
+  STATIONS.forEach(s=>$('sl-'+s).innerHTML='');
+  const unassigned=state.tokens.filter(t=>t.station===null);
+  if(state.phase==='ready'||state.phase==='rolling'){
+    tray.innerHTML='<span class="hint">Press <b style="color:var(--teal)">ROLL</b> to cast your dice</span>';
+  } else if(unassigned.length===0 && state.tokens.length){
+    tray.innerHTML='<span class="hint">All dice assigned — press <b style="color:var(--gold)">END ROUND</b></span>';
+  }
+  unassigned.forEach(t=>{
+    const el=document.createElement('div'); el.className='token'+(state.selected===t.id?' sel':'');
+    el.textContent=t.value; el.onclick=()=>{ state.selected=state.selected===t.id?null:t.id; renderTokens(); };
+    tray.appendChild(el);
+  });
+  state.tokens.filter(t=>t.station).forEach(t=>{
+    const el=document.createElement('div'); el.className='token mini'; el.textContent=t.value;
+    el.title='tap to return'; el.onclick=()=>{ t.station=null; state.selected=t.id; renderTokens(); };
+    $('sl-'+t.station).appendChild(el);
+  });
+  // valid stations depend on mode (no steer in endless)
+  $('btnEnd').disabled = !(state.phase==='assign' && state.tokens.length>0 && unassigned.length===0);
+  document.querySelectorAll('.station').forEach(s=>s.classList.toggle('hot', state.selected!==null));
+}
+function assignTo(station){
+  if(state.phase!=='assign') return;
+  if(station==='steer' && state.mode!=='harbor'){ toast('Steering is only used on the Voyage to Safe Harbor'); return; }
+  if(station==='fight' && !pirateActive){ toast('No pirates nearby!'); return; }
+  let tok = state.selected!==null ? state.tokens.find(t=>t.id===state.selected)
+                                  : state.tokens.find(t=>t.station===null);
+  if(!tok){ return; }
+  tok.station=station; state.selected=null; renderTokens(); haptic(12);
+}
+document.querySelectorAll('.station').forEach(s=>s.addEventListener('click',()=>assignTo(s.dataset.st)));
+
+/* tap a die in 3D selects/cycles it too */
+const ray=new THREE.Raycaster(), ptr=new THREE.Vector2();
+renderer.domElement.addEventListener('pointerdown',e=>{
+  if(state.phase==='ready'){ roll(); return; }
+  if(state.phase!=='assign') return;
+  ptr.x=(e.clientX/window.innerWidth)*2-1; ptr.y=-(e.clientY/window.innerHeight)*2+1;
+  ray.setFromCamera(ptr,camera);
+  for(let i=0;i<state.diceCount;i++){
+    if(ray.intersectObject(dice[i].mesh).length){
+      const t=state.tokens.find(tk=>tk.id===i);
+      if(t && t.station===null){ state.selected=state.selected===i?null:i; renderTokens(); }
+      break;
+    }
+  }
+});
+
+/* ---------------- End round resolution ---------------- */
+function endRound(){
+  if($('btnEnd').disabled) return;
+  const sum=st=>state.tokens.filter(t=>t.station===st).reduce((a,t)=>a+t.value,0);
+  const bail=sum('bail'), repair=sum('repair'), loot=sum('loot'), steer=sum('steer'), fight=sum('fight');
+  // pirate raid: the pirate bombards every round; the player's hit only lands once
+  // the sailor actually reaches the cannons (resolveFightHit), so combat plays out
+  // over the round(s) instead of resolving the instant you assign a die.
+  if(pirateActive){
+    pendingFightPower = fight; // applied when the sailor finishes the FIGHT task
+    if(fight>0){ setTimeout(()=>firePirateSalvo(),700); }
+    else { setTimeout(()=>{ firePirateSalvo(); firePirateSalvo(); toast('You ignored the pirates — they fire freely!'); },500); }
+  }
+  // send the sailor to perform each task — FIGHT first so he mans the cannons before chores
+  const jobs=[];
+  if(pirateActive && fight>0) jobs.push('fight');
+  if(bail>0)jobs.push('bail'); if(repair>0)jobs.push('repair'); if(loot>0)jobs.push('loot'); if(steer>0)jobs.push('steer');
+  queueTasks(jobs);
+  const waterDown=bail*bailMult();
+  let rise=baseRise(); rise=Math.max(0,rise-repair*0.7);
+  state.water = Math.max(0, state.water - waterDown + rise);
+  const goldGain=Math.round(loot*lootMult());
+  state.gold += goldGain;
+  if(state.mode==='harbor') state.distance += steer;
+  // xp / level
+  state.xp += 14 + loot*2 + repair;
+  while(state.xp>=state.xpNeed){ state.xp-=state.xpNeed; state.level++; state.xpNeed=Math.round(state.xpNeed*1.3);
+    const extraDie=(state.level%5===0 && state.diceCount<MAXD);
+    if(extraDie) state.diceCount++;
+    showLevelPop(state.level, extraDie);
+  }
+  // feedback
+  let parts=[];
+  if(waterDown>0) parts.push(`bailed −${Math.round(waterDown)}%`);
+  if(repair>0) parts.push(`patched leaks`);
+  if(goldGain>0) parts.push(`+${goldGain} gold`);
+  if(steer>0) parts.push(`+${steer} to harbor`);
+  if(goldGain>0){ sCoin(); }
+  if(waterDown>0){ sBail(); }
+  sThunder();
+  banner(`Water +${Math.round(rise)}%`, parts.join('  ·  '), state.water>=80?'var(--bad)':'var(--teal)');
+  haptic(40);
+
+  refresh();
+  // resolve win/lose
+  if(state.water>=100){ gameOver(false); return; }
+  if(state.mode==='harbor' && state.distance>=state.distGoal){ gameOver(true); return; }
+  if(state.water>=80){ sWarn(); }
+  // next round
+  state.round++; state.phase='ready';
+  for(let i=0;i<MAXD;i++){ dice[i].mesh.visible=false; }
+  state.tokens=[]; state.selected=null; renderTokens();
+  $('btnRoll').disabled=false; refresh();
+  setTimeout(maybeEvent,2500); // a sea event may strike before you roll (after the round-result banner)
+}
+$('btnEnd').addEventListener('click',endRound);
+$('btnRoll').addEventListener('click',roll);
+// tap ripple on all buttons and station cards
+document.addEventListener('pointerdown',e=>{
+  const el=e.target.closest('.btn,.station');
+  if(!el) return;
+  const r=document.createElement('span'); r.className='ripple';
+  const rect=el.getBoundingClientRect(), sz=Math.max(rect.width,rect.height);
+  r.style.cssText=`width:${sz}px;height:${sz}px;left:${e.clientX-rect.left-sz/2}px;top:${e.clientY-rect.top-sz/2}px;`;
+  el.appendChild(r); r.addEventListener('animationend',()=>r.remove());
+});
+window.addEventListener('keydown',e=>{
+  if(e.code==='Space'){
+    if(document.querySelector('.overlay:not(.hidden)')) return; // ignore while a menu/shop/over/intro overlay is open
+    e.preventDefault(); if(state.phase==='ready') roll(); else endRound();
+  }
+});
+// === TEMP TEST HOOK (remove after verifying pirate-raid fixes) — press P to force a raid ===
+window.addEventListener('keydown',e=>{
+  if(e.key==='p'||e.key==='P'){
+    if(document.querySelector('.overlay:not(.hidden)')) return;
+    if(state.phase==='menu'||state.phase==='over') return;
+    if(pirateActive){ toast('A raid is already active'); return; }
+    startPirateRaid(); banner('☠ Pirate Raid! (test)','A black-sailed ship bears down on you — man the cannons!','var(--bad)');
+    sThunder(); sWarn(); haptic([80,40,80]);
+  }
+});
+// === END TEMP TEST HOOK ===
+
+/* ---------------- Game over / win ---------------- */
+function gameOver(won){
+  state._won=won; state.phase='over'; save();
+  if(won){
+    sWin(); burst(0xf4c44a); setTimeout(()=>{burst(0x46c8d8);},700); setTimeout(()=>{burst(0xf4c44a);},1400);
+    banner('SAFE HARBOR!','You made it home rich and dry','var(--good)');
+    $('winGlow').classList.add('show');
+  } else { sLose(); banner('SHIPWRECKED','The sea claimed your vessel','var(--bad)'); }
+  setTimeout(()=>{
+    $('overTitle').textContent = won?'⚓ SAFE HARBOR!':'🌊 SHIPWRECKED';
+    $('overTitle').style.color = won?'var(--good)':'var(--bad)';
+    $('overTitle').style.fontSize = won?'clamp(28px,8vw,48px)':'';
+    $('overTag').innerHTML = won
+      ? `<span style="color:var(--gold);font-size:15px">You kept the ship alive and reached the island.</span>`
+      : (state.mode==='endless'?'The endless sea always wins in the end.':'The hull flooded. Restart to try the voyage again.');
+    const best=load()||{};
+    $('overStats').innerHTML=`
+      ${won?`<div class="shopitem" style="border-color:var(--good)"><div class="ico">🏝️</div><div class="info"><div class="t" style="color:var(--good)">Voyage Complete!</div><div class="d">Survived ${state.round} rounds across open ocean</div></div></div>`:''}
+      <div class="shopitem"><div class="ico">🗺️</div><div class="info"><div class="t">Rounds survived: ${state.round}</div><div class="d">Best ever: ${best.bestRounds||state.round}</div></div></div>
+      <div class="shopitem"><div class="ico">💰</div><div class="info"><div class="t">Gold collected: ${Math.floor(state.gold)}</div><div class="d">Best ever: ${best.bestGold||Math.floor(state.gold)}</div></div></div>
+      <div class="shopitem"><div class="ico">⭐</div><div class="info"><div class="t">Reached level ${state.level}</div><div class="d">Voyages won: ${best.wins||0}</div></div></div>`;
+    $('over').classList.remove('hidden');
+  },1400);
+}
+$('overRestart').addEventListener('click',()=>{ $('over').classList.add('hidden'); $('winGlow').classList.remove('show'); openMenu(); });
+
+/* ---------------- Shop ---------------- */
+const SHOP=[
+  {key:'pump',ico:'🪣',t:'Bigger Bilge Pump',d:'Each bailing die removes more water.',
+   cost:s=>40*(s.pumpLvl+1), can:s=>s.pumpLvl<6, lvl:s=>'Pump Lv '+s.pumpLvl, buy:s=>s.pumpLvl++},
+  {key:'hull',ico:'🛡️',t:'Reinforce the Hull',d:'Water rises more slowly every round.',
+   cost:s=>50*(s.hullLvl+1), can:s=>s.hullLvl<4, lvl:s=>'Hull Lv '+s.hullLvl, buy:s=>s.hullLvl++},
+  {key:'loot',ico:'🗺️',t:'Treasure Map',d:'Each looting die earns more gold.',
+   cost:s=>35*(s.lootLvl+1), can:s=>s.lootLvl<6, lvl:s=>'Map Lv '+s.lootLvl, buy:s=>s.lootLvl++},
+  {key:'die',ico:'🎲',t:'Hire a Deckhand',d:'Roll one extra die every round.',
+   cost:s=>110*(s.diceCount-2), can:s=>s.diceCount<MAXD, lvl:s=>s.diceCount+' dice', buy:s=>s.diceCount++},
+];
+function renderShop(){
+  $('shopGold').textContent=Math.floor(state.gold);
+  const list=$('shopList'); list.innerHTML='';
+  SHOP.forEach(it=>{
+    const maxed=!it.can(state); const cost=it.cost(state); const afford=state.gold>=cost && !maxed;
+    const row=document.createElement('div'); row.className='shopitem';
+    row.innerHTML=`<div class="ico">${it.ico}</div>
+      <div class="info"><div class="t">${it.t}</div><div class="d">${it.d}</div><div class="lvl">${it.lvl(state)}</div></div>`;
+    const b=document.createElement('button'); b.className='btn small '+(afford?'gold':'alt');
+    b.textContent=maxed?'MAX':cost+' g'; b.disabled=!afford;
+    b.onclick=()=>{ if(state.gold>=cost && it.can(state)){ state.gold-=cost; it.buy(state); sCoin(); refresh(); renderShop(); } };
+    row.appendChild(b); list.appendChild(row);
+  });
+}
+$('btnShop').addEventListener('click',()=>{ renderShop(); $('shop').classList.remove('hidden'); });
+$('shopClose').addEventListener('click',()=>$('shop').classList.add('hidden'));
+
+/* ---------------- Menu / start ---------------- */
+let resumePhase=null;
+function openMenu(fromGame){
+  // if opened mid-voyage (via the ☰ button), remember where to return to
+  resumePhase = fromGame ? (state.phase==='menu'?'ready':state.phase) : null;
+  $('menuResume').style.display = fromGame ? '' : 'none';
+  $('newgameNote').style.display = fromGame ? '' : 'none';
+  state.phase='menu'; $('menu').classList.remove('hidden');
+  const best=load();
+  if(best&&best.seen){ const wb=$('welcomeBack'); wb.style.display='';
+    wb.innerHTML=`Welcome back, sailor! Best run: ${best.bestRounds||0} rounds · ${best.bestGold||0} gold · ${best.wins||0} voyages won.`; }
+}
+function resumeGame(){ $('menu').classList.add('hidden'); state.phase = resumePhase || 'ready'; }
+function startGame(mode){
+  Object.assign(state,{mode,phase:'ready',round:1,gold:0,water:25,level:1,xp:0,xpNeed:100,
+    distance:0,diceCount:3,pumpLvl:0,hullLvl:0,lootLvl:0,tokens:[],selected:null,rolling:false,_won:false});
+  // clear any in-progress pirate raid so it can't bleed into the new voyage
+  pirateActive=false; pirateGroup.visible=false;
+  $('stFight').style.display='none'; $('pirateHud').classList.remove('show');
+  $('menu').classList.add('hidden');
+  for(let i=0;i<MAXD;i++) dice[i].mesh.visible=false;
+  renderTokens(); refresh(); $('btnRoll').disabled=false;
+  ac();
+  // first-time players get the guided tutorial automatically; returning players skip it
+  const best=load();
+  if(!best||!best.seen){ setTimeout(()=>coachOpen('start'),500); markSeen(); }
+  $('fab').classList.remove('hidden');
+}
+$('modeHarbor').addEventListener('click',()=>startGame('harbor'));
+$('modeEndless').addEventListener('click',()=>startGame('endless'));
+$('btnMenu').addEventListener('click',()=>openMenu(true));
+$('menuResume').addEventListener('click',resumeGame);
+$('howto').addEventListener('click',()=>coachOpen('start'));
+
+/* ---------------- Coach (tutorial chatbot) ---------------- */
+let lang='en';
+const T={
+  en:{
+    guide:'Old Salt (your guide)',
+    start:`Ahoy! Welcome aboard <b>Tide of Fortune</b>. Here is the heart of it: every round your ship takes on water. You <b>roll your dice</b>, then send each die to a job to survive and get rich. Tap a question below whenever you are stuck — I am always here.`,
+    play:`To play: 1) Press <b>ROLL DICE</b> to throw your dice onto the deck. 2) Tap one die to pick it up, then tap a station — <b>Bail</b>, <b>Repair</b>, <b>Loot</b>, or <b>Steer</b> — to give it that job. 3) When every die has a job, press <b>END ROUND</b>. The water then rises, so make sure you bailed enough to stay below 100%.`,
+    bail:`<b>Bail</b> means scooping water out of the ship. Any die you place on Bail removes that many percent of water (more if you upgrade your pump). This is how you stop the ship from sinking.`,
+    repair:`<b>Repair</b> means fixing leaks in the hull. Dice placed on Repair reduce how much water rises at the end of this round, so the flood grows more slowly.`,
+    loot:`<b>Loot</b> means grabbing treasure. Dice placed on Loot earn you gold (more with a Treasure Map upgrade). You spend gold on upgrades to get stronger.`,
+    steer:`<b>Steer</b> means sailing toward port. Dice placed on Steer push you closer to Safe Harbor. This only matters in the "Voyage to Safe Harbor" mode, because that is how you win and end the game.`,
+    water:`The <b>Water</b> bar at the top is how flooded your ship is, from 0% to 100%. It rises a little every round. If it ever reaches <b>100%</b>, your ship sinks and the game is over. Keep it low by bailing.`,
+    die:`A <b>die</b> (many are called <b>dice</b>) is a cube that shows a number from 1 to 6 when it lands. A higher number does more of whatever job you give it. You start with 3 dice and can hire more.`,
+    upgrade:`<b>Upgrades</b> are permanent boosts you buy with gold at the <b>⚓ Upgrades</b> button. A bigger pump bails more, a stronger hull slows the flood, a treasure map earns more gold, and a deckhand gives you an extra die.`,
+    win:`There are two ways to play. In <b>Voyage to Safe Harbor</b>, fill the "To Harbor" bar to 100% using the Steer station — then you win and restart fresh. In <b>Endless Seas</b>, there is no ending; you simply survive as long as you can while the water rises faster and faster.`,
+    event:`<b>Sea events</b> are random things that can happen at the start of a round, before you roll. A banner will tell you what struck. Some are bad, like a <b>Rogue Wave</b> or a <b>Leak</b> that raises the water, and some are good, like <b>Calm Waters</b> that drains it or <b>Floating Cargo</b> that gives you gold. Bad events will never sink you on their own — they just make the next roll matter more.`,
+    summary:`<b>Quick summary so you have everything:</b> Roll your dice, then assign each one. <b>Bail</b> removes water, <b>Repair</b> slows the flood, <b>Loot</b> earns gold, and <b>Steer</b> sails you toward harbor. Press <b>END ROUND</b> when all dice are placed; the water then rises. Random <b>sea events</b> may help or hurt you between rounds. Keep the Water bar under 100% or you sink. Spend gold on <b>Upgrades</b> to get stronger. Win by reaching Safe Harbor, or just survive forever in Endless Seas. You can tap me (the <b>?</b> button) any time. Good luck out there!`,
+    qs:[['How do I play?','play'],['What does Bail do?','bail'],['What does Repair do?','repair'],['What does Loot do?','loot'],['What does Steer do?','steer'],['What does "Water" mean?','water'],['What are sea events?','event'],['What is a die?','die'],['What are upgrades?','upgrade'],['How do I win or end?','win'],['Give me a summary','summary']]
+  },
+  es:{
+    guide:'Viejo Marinero (tu guía)',
+    start:`¡Hola! Bienvenido a <b>Tide of Fortune</b>. En cada ronda tu barco se llena de agua. <b>Lanzas los dados</b> y asignas cada dado a un trabajo para sobrevivir y hacerte rico. Toca una pregunta abajo cuando lo necesites.`,
+    play:`Para jugar: 1) Pulsa <b>ROLL DICE</b> para lanzar los dados. 2) Toca un dado y luego una estación — <b>Bail</b> (achicar), <b>Repair</b> (reparar), <b>Loot</b> (botín) o <b>Steer</b> (navegar). 3) Cuando todos los dados tengan trabajo, pulsa <b>END ROUND</b>. El agua subirá, así que achica lo suficiente para no llegar al 100%.`,
+    bail:`<b>Bail</b> significa sacar agua del barco. Cada dado en Bail quita ese porcentaje de agua. Así evitas hundirte.`,
+    repair:`<b>Repair</b> repara las fugas del casco. Reduce cuánta agua sube al final de la ronda.`,
+    loot:`<b>Loot</b> recoge tesoro y te da oro para comprar mejoras.`,
+    steer:`<b>Steer</b> navega hacia el puerto. Solo cuenta en el modo "Safe Harbor", que es como ganas.`,
+    water:`La barra de <b>Water</b> es cuánta agua hay, de 0% a 100%. Si llega a 100% te hundes. Mantenla baja.`,
+    die:`Un <b>dado</b> es un cubo que muestra un número del 1 al 6. Más alto hace más. Empiezas con 3.`,
+    upgrade:`Las <b>mejoras</b> se compran con oro en <b>⚓ Upgrades</b>: bomba más grande, casco más fuerte, mapa del tesoro y otro dado.`,
+    win:`Dos formas: en <b>Safe Harbor</b> llena la barra "To Harbor" usando Steer para ganar. En <b>Endless Seas</b> no hay final; sobrevive todo lo posible.`,
+    summary:`<b>Resumen:</b> Lanza los dados y asígnalos. Bail quita agua, Repair frena la inundación, Loot da oro, Steer navega al puerto. Pulsa END ROUND; el agua sube. Mantén Water bajo 100%. Compra mejoras. Gana llegando al puerto o sobrevive sin fin. Toca el botón <b>?</b> cuando quieras. ¡Suerte!`,
+    qs:[['¿Cómo se juega?','play'],['¿Qué hace Bail?','bail'],['¿Qué hace Repair?','repair'],['¿Qué hace Loot?','loot'],['¿Qué hace Steer?','steer'],['¿Qué es "Water"?','water'],['¿Qué es un dado?','die'],['¿Qué son las mejoras?','upgrade'],['¿Cómo gano?','win'],['Dame un resumen','summary']]
+  },
+  fr:{
+    guide:'Vieux Loup de Mer (votre guide)',
+    start:`Bonjour ! Bienvenue dans <b>Tide of Fortune</b>. À chaque tour, votre navire prend l'eau. Vous <b>lancez les dés</b> puis donnez à chaque dé une tâche pour survivre et vous enrichir. Touchez une question ci-dessous quand vous voulez.`,
+    play:`Pour jouer : 1) Appuyez sur <b>ROLL DICE</b> pour lancer les dés. 2) Touchez un dé puis une station — <b>Bail</b> (écoper), <b>Repair</b> (réparer), <b>Loot</b> (butin) ou <b>Steer</b> (naviguer). 3) Quand tous les dés ont une tâche, appuyez sur <b>END ROUND</b>. L'eau monte ensuite ; écopez assez pour rester sous 100%.`,
+    bail:`<b>Bail</b> veut dire vider l'eau du navire. Chaque dé sur Bail retire ce pourcentage d'eau. C'est ainsi qu'on évite de couler.`,
+    repair:`<b>Repair</b> répare les fuites de la coque et réduit la montée de l'eau à la fin du tour.`,
+    loot:`<b>Loot</b> ramasse le trésor et donne de l'or pour acheter des améliorations.`,
+    steer:`<b>Steer</b> dirige le navire vers le port. Utile seulement en mode "Safe Harbor", car c'est ainsi qu'on gagne.`,
+    water:`La barre <b>Water</b> indique le niveau d'eau, de 0% à 100%. À 100% le navire coule. Gardez-la basse.`,
+    die:`Un <b>dé</b> est un cube affichant un nombre de 1 à 6. Plus c'est haut, plus l'effet est grand. Vous commencez avec 3.`,
+    upgrade:`Les <b>améliorations</b> s'achètent avec de l'or via <b>⚓ Upgrades</b> : pompe plus grande, coque renforcée, carte au trésor, dé supplémentaire.`,
+    win:`Deux façons : en <b>Safe Harbor</b>, remplissez la barre "To Harbor" avec Steer pour gagner. En <b>Endless Seas</b>, pas de fin ; survivez le plus longtemps possible.`,
+    summary:`<b>Résumé :</b> Lancez les dés et assignez-les. Bail retire l'eau, Repair ralentit l'inondation, Loot donne de l'or, Steer mène au port. Appuyez sur END ROUND ; l'eau monte. Gardez Water sous 100%. Achetez des améliorations. Gagnez en atteignant le port, ou survivez sans fin. Touchez le bouton <b>?</b> à tout moment. Bonne chance !`,
+    qs:[['Comment jouer ?','play'],['Que fait Bail ?','bail'],['Que fait Repair ?','repair'],['Que fait Loot ?','loot'],['Que fait Steer ?','steer'],['"Water" ?','water'],['Un dé ?','die'],['Améliorations ?','upgrade'],['Comment gagner ?','win'],['Résumé','summary']]
+  }
+};
+function coachRender(key){
+  const t=T[lang]; document.querySelector('.coach .top b').textContent=t.guide;
+  const msg=$('coachMsg');
+  msg.style.opacity='0';
+  msg.innerHTML=t[key]||t.start;
+  msg.scrollTop=0;
+  // fade in text like a typewriter reveal (no HTML tag breakage)
+  requestAnimationFrame(()=>{ msg.style.transition='opacity .45s'; msg.style.opacity='1'; });
+  const qs=$('coachQs'); qs.innerHTML='';
+  t.qs.forEach(([label,k])=>{ const b=document.createElement('button'); b.className='q'; b.textContent=label;
+    b.onclick=()=>coachRender(k); qs.appendChild(b); });
+}
+function coachOpen(key){ $('coach').classList.add('show'); $('fab').classList.add('hidden'); coachRender(key||'start'); }
+function coachClose(){
+  // slide down and fade simultaneously
+  $('coach').classList.remove('show');
+  setTimeout(()=>{ if(state.phase!=='menu') $('fab').classList.remove('hidden'); }, 400);
+}
+$('fab').addEventListener('click',()=>coachOpen('start'));
+$('coachX').addEventListener('click',coachClose);
+document.querySelectorAll('.coach .lang button').forEach(b=>b.addEventListener('click',()=>{
+  lang=b.dataset.lang; document.querySelectorAll('.coach .lang button').forEach(x=>x.classList.toggle('on',x===b));
+  coachRender('start');
+}));
+
+/* ---------------- Main loop ---------------- */
+const clock=new THREE.Clock();
+let nextBolt=4+Math.random()*8, boltT=0, frameN=0;
+let dayTime=0.12; // 0=midnight 0.5=noon; starts near dawn
+const DAY_SPEED=1/(60*3.5); // full cycle ~3.5 minutes
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),0.033);
+  world.step(1/60,dt,3);
+
+  const t=clock.elapsedTime; frameN++;
+  // ship rides the swell (gentle bob + roll); dice get the same bob so they stay on deck
+  const shipBob=Math.sin(t*0.9)*0.06;
+  ship.position.y=shipBob; ship.rotation.z=Math.sin(t*0.6)*0.012;
+
+  const assigning=(state.phase==='assign');
+  for(let i=0;i<state.diceCount;i++){
+    const d=dice[i];
+    if(d.mesh.visible){
+      d.mesh.position.set(d.body.position.x, d.body.position.y+shipBob, d.body.position.z);
+      d.mesh.quaternion.copy(d.body.quaternion);
+    }
+    // glow + ground halo so the dice read as intentional, highlighted game pieces
+    const sel=assigning && d.mesh.visible && state.selected===i;
+    const target=(assigning && d.mesh.visible) ? (sel?0.5:0.09) : 0.0;
+    for(const m of d.mats) m.emissiveIntensity += (target-m.emissiveIntensity)*Math.min(1,dt*8);
+    const showHalo=assigning && d.mesh.visible;
+    d.halo.visible=showHalo;
+    if(showHalo){
+      d.halo.position.set(d.body.position.x, 0.04+shipBob, d.body.position.z);
+      d.halo.material.opacity=(sel?0.55:0.22)*(0.6+0.4*Math.sin(t*4+i));
+      d.halo.scale.setScalar(sel?1.2:0.95);
+    }
+  }
+  checkSettle();
+
+  // ocean waves + foam shading — updated every other frame (allocation-free), normals every 4th
+  if(frameN%2===0){
+    const op=oceanGeo.attributes.position.array, oc=oceanGeo.attributes.color.array;
+    for(let i=0;i<op.length;i+=3){
+      const h=waveHeight(oceanBase[i],oceanBase[i+2],t); op[i+1]=h;
+      const f=Math.min(1,Math.max(0,(h+0.3)/0.85)), m=Math.min(1,f*1.3);
+      let r=C_DEEP[0]+(C_MID[0]-C_DEEP[0])*m, g=C_DEEP[1]+(C_MID[1]-C_DEEP[1])*m, b=C_DEEP[2]+(C_MID[2]-C_DEEP[2])*m;
+      if(f>0.72){ const k=(f-0.72)/0.28*0.7; r+=(C_FOAM[0]-r)*k; g+=(C_FOAM[1]-g)*k; b+=(C_FOAM[2]-b)*k; }
+      oc[i]=r; oc[i+1]=g; oc[i+2]=b;
+    }
+    oceanGeo.attributes.position.needsUpdate=true; oceanGeo.attributes.color.needsUpdate=true;
+    if(frameN%4===0) oceanGeo.computeVertexNormals();
+  }
+  foam.material.opacity=0.22+Math.abs(Math.sin(t*2))*0.16;
+  // wake trails pulse gently — hidden during menu
+  const wakeVis=state.phase!=='menu';
+  [wakeL,wakeR].forEach(w=>{ w.visible=wakeVis; if(wakeVis) w.children[0].material.opacity=0.18+Math.sin(t*0.9+w.position.x)*0.08; });
+
+  // flood water rises with hull meter; opacity fades in once meaningful
+  flood.position.y += (floodY(state.water)-flood.position.y)*Math.min(1,dt*2.5);
+  flood.material.opacity += (floodOpacity(state.water)-flood.material.opacity)*Math.min(1,dt*2);
+  // subtle surface ripple to make it feel like real sloshing water
+  if(frameN%3===0){ const fp2=flood.geometry.attributes.position.array;
+    for(let i=0;i<fp2.length;i+=3){ fp2[i+1]=Math.sin(fp2[i]*2.8+t*2.6)*0.012+Math.sin(fp2[i+2]*2.2+t*1.9)*0.009; }
+    flood.geometry.attributes.position.needsUpdate=true; }
+
+  // sail + flag billow in the wind — billow is forward-only (z>=0) so it never swings into the mast
+  const sp=sailGeo.attributes.position.array;
+  for(let i=0;i<sp.length;i+=3){ sp[i+2]=(Math.sin(sailBase[i]*1.4+t*2)*0.5+0.5)*0.26*(0.45+(sailBase[i+1]+1.7)/3.4); }
+  sailGeo.attributes.position.needsUpdate=true; sailGeo.computeVertexNormals();
+  const fp=flagGeo.attributes.position.array;
+  for(let i=0;i<fp.length;i+=3){ fp[i+2]=Math.sin(fp[i]*4+t*7)*0.09*((fp[i]+0.48)/0.95); }
+  flagGeo.attributes.position.needsUpdate=true;
+
+  // the sailor performs the round's tasks
+  updateSailor(dt,t);
+
+  // day / night cycle
+  dayTime=(dayTime+dt*DAY_SPEED)%1;
+  const sun=Math.max(0,Math.sin(dayTime*Math.PI)); // 0=night 1=noon
+  amb.intensity=0.9+sun*1.6;
+  amb.color.setHSL(0.6-sun*0.08, 0.2+sun*0.18, 0.22+sun*0.38);
+  moon.intensity=sun>0.1?sun*1.4:1.5; // moonlight at night, sunlight by day
+  moon.color.setHSL(sun>0.15?0.1:0.62, sun>0.15?0.12:0.3, 0.7+sun*0.3);
+  if(boltT<nextBolt*0.9){ // don't override during active lightning flash
+    const skyDark=new THREE.Color(0x0a1420), skyDay=new THREE.Color(0x1a4a7a);
+    const bgCol=skyDark.clone().lerp(skyDay,sun*0.85);
+    scene.background.copy(bgCol); scene.fog.color.copy(bgCol);
+  }
+
+  // storm intensity scales with water level
+  const stormStr=Math.min(1,(state.phase==='menu'?0:state.water/90));
+  // rain — falls faster and harder in a storm
+  const rainSpeed=13+stormStr*20; rain.material.opacity=0.3+stormStr*0.55;
+  const rp=rainGeo.attributes.position.array;
+  for(let i=0;i<RAIN;i++){ rp[i*3+1]-=dt*rainSpeed; if(rp[i*3+1]<-1){ rp[i*3+1]=12+Math.random()*3;
+    rp[i*3]=(Math.random()-0.5)*22; rp[i*3+2]=(Math.random()-0.5)*22-2; } }
+  rainGeo.attributes.position.needsUpdate=true;
+
+  // lightning — more frequent as the storm intensifies
+  boltT+=dt;
+  const boltInterval=(5+Math.random()*9)*(1-stormStr*0.55);
+  if(boltT>nextBolt){ boltT=0; nextBolt=boltInterval;
+    const flashBright=1.8+stormStr*1.8;
+    moon.intensity=flashBright+1.2; scene.background.set(0x24384a);
+    if(stormStr>0.6){ setTimeout(()=>{ moon.intensity=flashBright*0.7; scene.background.set(0x162230); },55);
+      setTimeout(()=>{ moon.intensity=flashBright+0.8; scene.background.set(0x24384a); },120); }
+    setTimeout(()=>{ moon.intensity=1.15; scene.background.set(0x0a1420); },180);
+    setTimeout(()=>{ if(state.phase!=='menu') sThunder(); }, 250+Math.random()*500);
+  }
+
+  // island: approaches in harbor mode, drifts as mirage in endless
+  if(state.phase!=='menu' && state.phase!=='over'){
+    let iTargZ,iTargX=0;
+    if(state.mode==='harbor'){
+      const prog=Math.min(1,state.distance/(state.distGoal||60));
+      iTargZ=-90+prog*74; // from -90 to -16 (visible but never fully reached mid-scene)
+    } else {
+      // endless: island retreats and drifts sideways (hallucination)
+      iTargZ=-90-Math.sin(t*0.05)*20;
+      iTargX=Math.sin(t*0.09)*12;
+    }
+    islandGroup.position.z+=(iTargZ-islandGroup.position.z)*dt*0.4;
+    islandGroup.position.x+=(iTargX-islandGroup.position.x)*dt*0.3;
+    islandGroup.rotation.y+=dt*0.015;
+  }
+
+  // pirate ship bob + drift toward player if raid active
+  if(pirateActive){
+    const pirTarg=5.5; pirateGroup.position.x+=(pirTarg-pirateGroup.position.x)*dt*0.25;
+    pirateGroup.position.y=-1.2+Math.sin(t*0.85+1.2)*0.1;
+    pirateGroup.rotation.y=Math.sin(t*0.4)*0.08;
+  }
+
+  // cannonballs — player shots (dmg 0) arc to the pirate; pirate salvo balls (dmg>0)
+  // flood the player and jolt the screen when they land.
+  let cbAny=false;
+  for(let i=0;i<CB_MAX;i++){
+    if(!cbActive[i]) continue; cbAny=true;
+    cbVel[i].y-=dt*5; // gravity arc
+    cbPos[i*3]+=cbVel[i].x*dt; cbPos[i*3+1]+=cbVel[i].y*dt; cbPos[i*3+2]+=cbVel[i].z*dt;
+    cbLife[i]-=dt;
+    if(cbLife[i]<=0 || cbPos[i*3+1]<-1.0){
+      cbActive[i]=false;
+      if(cbDmg[i]>0){ // a pirate ball strikes the deck
+        state.water=Math.min(99,state.water+cbDmg[i]); refresh();
+        app.classList.remove('hit'); void app.offsetWidth; app.classList.add('hit'); sThunder(); haptic(60);
+      }
+      cbDmg[i]=0; cbPos[i*3+1]=-999; // park it offscreen
+    }
+  }
+  if(cbAny){ cbGeo.attributes.position.needsUpdate=true; } else { cbBalls.material.opacity=0; }
+  lampL.intensity=1.5+Math.sin(clock.elapsedTime*3)*0.2;
+
+  // sparks
+  if(spLife>0){ spLife-=dt*0.9; spMat.opacity=Math.max(0,spLife);
+    for(let i=0;i<SP;i++){ spVel[i].y-=dt*6; spPos[i*3]+=spVel[i].x*dt; spPos[i*3+1]+=spVel[i].y*dt; spPos[i*3+2]+=spVel[i].z*dt; }
+    spGeo.attributes.position.needsUpdate=true; }
+
+  renderer.render(scene,camera);
+}
+
+/* ---------------- Intro (backstory) ---------------- */
+const INTRO_PANELS=[
+  { ico:'⛈️', title:'Lost to the Storm',
+    text:'His ship was three days out of port when the storm hit. By dawn every crewman was gone and the hull was splinters. He clung to a broken spar for two days.' },
+  { ico:'🏝️', title:'The Survivor\'s Island',
+    text:'He washed ashore on an uncharted rock — no name, no inhabitants. Over weeks he salvaged timber from the wreck, shaped ribs with a rusted adze, and stitched a sail from his coat.' },
+  { ico:'🌅', title:'A Light on the Horizon',
+    text:'The morning he finally launched, he saw it through the haze: a green island, impossibly far. Inhabited. A way home. It looks close. It is not.' },
+  { ico:'🎲', title:'Roll Your Fate',
+    text:'Every day the sea rises in the bilge. He rolls what he has — dice worn smooth by salt water — and decides: bail, patch, loot the wreck, or row. The waves decide nothing. He does.' },
+  { ico:'⚓', title:'Set Sail',
+    text:'Manage the ship. Keep the water low. Fight off pirates. Follow the island. Whatever it takes to get home.' },
+];
+let _introIdx=0;
+function _introBuild(){
+  const dots=$('introDots'); dots.innerHTML='';
+  INTRO_PANELS.forEach((_,i)=>{ const d=document.createElement('div'); d.className='intro-dot'+(i<=_introIdx?' on':''); dots.appendChild(d); });
+}
+function showIntroPanel(idx){
+  _introIdx=idx;
+  const p=INTRO_PANELS[idx];
+  $('introIco').textContent=p.ico;
+  $('introTitle').textContent=p.title;
+  $('introText').textContent=p.text;
+  $('introPrev').style.visibility=idx===0?'hidden':'visible';
+  $('introNext').textContent=idx===INTRO_PANELS.length-1?'Set Sail →':'Next →';
+  _introBuild();
+  $('intro').classList.remove('hidden');
+}
+function closeIntro(){ try{const s=load()||{};s.introSeen=true;localStorage.setItem('tide_save_v1',JSON.stringify(s));}catch(e){}
+  $('intro').classList.add('hidden'); openMenu(); }
+$('introNext').addEventListener('click',()=>{
+  if(_introIdx===INTRO_PANELS.length-1) closeIntro(); else showIntroPanel(_introIdx+1); });
+$('introPrev').addEventListener('click',()=>{ if(_introIdx>0) showIntroPanel(_introIdx-1); });
+$('introSkip').addEventListener('click',closeIntro);
+
+/* ---------------- Boot ---------------- */
+frameCamera(); refresh(); renderTokens(); animate();
+// Show intro on very first ever launch; returning sailors go straight to menu
+(()=>{ try{ const s=JSON.parse(localStorage.getItem('tide_save_v1')); if(s&&s.introSeen){ openMenu(); return; } }catch(e){}
+  showIntroPanel(0); })();
+</script>
+</body>
+</html>
