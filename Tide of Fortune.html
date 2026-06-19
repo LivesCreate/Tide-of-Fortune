@@ -189,8 +189,10 @@
   .win-glow.show{opacity:1;}
 
   /* ---------- pirate HP bar ---------- */
-  .pirate-hud{position:fixed;top:48%;left:50%;transform:translate(-50%,-50%);
-    pointer-events:none;z-index:11;text-align:center;display:none;}
+  .pirate-hud{position:fixed;top:16%;left:50%;transform:translateX(-50%);
+    pointer-events:none;z-index:11;text-align:center;display:none;
+    background:var(--panel);border:1px solid var(--panel-line);border-radius:12px;
+    padding:7px 16px;backdrop-filter:blur(8px);box-shadow:0 8px 26px rgba(0,0,0,.45);}
   .pirate-hud.show{display:block;}
   .pirate-hud .plbl{font-size:11px;letter-spacing:.12em;text-transform:uppercase;
     color:var(--bad);margin-bottom:5px;font-weight:700;}
@@ -552,7 +554,7 @@ pirYard.rotation.z=Math.PI/2; pirYard.position.set(0,3.4,-0.4); pirateGroup.add(
 const pirSailMat=new THREE.MeshStandardMaterial({color:0x1b1414,roughness:0.96,side:THREE.DoubleSide});
 const pirSailGeo=new THREE.PlaneGeometry(2.4,2.5,12,10); // segmented so it can billow in 3D
 const pirSail=new THREE.Mesh(pirSailGeo,pirSailMat);
-pirSail.position.set(0,2.45,-0.4); pirateGroup.add(pirSail);
+pirSail.position.set(0,2.45,-0.22); pirateGroup.add(pirSail); // sits in front of the mast (z=-0.4) so the billow can't clip it
 const pirSailBase=pirSailGeo.attributes.position.array.slice();
 // Skull & crossbones flag (dark cloth + bone-white skull)
 const pirFlagGeo=new THREE.PlaneGeometry(0.7,0.42,8,2);
@@ -971,7 +973,7 @@ function startPirateRaid(){
 function endPirateRaid(won){
   pirateActive=false; pirateGroup.visible=false;
   $('stFight').style.display='none'; $('pirateHud').classList.remove('show');
-  if(won){ state.gold+=35; sCoin(); confettiBurst(pirateGroup.position.x,0.6,0); banner('Pirates Repelled!','You looted their hold — +35 gold','var(--good)'); }
+  if(won){ state.gold+=35; sCoin(); confettiBurst(0,1.6,0); banner('Pirates Repelled!','You looted their hold — +35 gold','var(--good)'); }
   else { state.water=Math.min(99,state.water+10); sThunder(); banner('Broadside Hit!','The cannonade flooded the hold','var(--bad)'); }
   refresh();
 }
