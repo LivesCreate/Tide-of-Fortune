@@ -550,10 +550,13 @@ pirMast.position.set(0,2.1,-0.4); pirMast.castShadow=true; pirateGroup.add(pirMa
 const pirYard=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,2.6,6),pirTrimMat);
 pirYard.rotation.z=Math.PI/2; pirYard.position.set(0,3.4,-0.4); pirateGroup.add(pirYard);
 const pirSailMat=new THREE.MeshStandardMaterial({color:0x1b1414,roughness:0.96,side:THREE.DoubleSide});
-const pirSail=new THREE.Mesh(new THREE.PlaneGeometry(2.4,2.5),pirSailMat);
+const pirSailGeo=new THREE.PlaneGeometry(2.4,2.5,12,10); // segmented so it can billow in 3D
+const pirSail=new THREE.Mesh(pirSailGeo,pirSailMat);
 pirSail.position.set(0,2.45,-0.4); pirateGroup.add(pirSail);
+const pirSailBase=pirSailGeo.attributes.position.array.slice();
 // Skull & crossbones flag (dark cloth + bone-white skull)
-const pirFlag=new THREE.Mesh(new THREE.PlaneGeometry(0.7,0.42),new THREE.MeshStandardMaterial({color:0x0a0a0a,side:THREE.DoubleSide}));
+const pirFlagGeo=new THREE.PlaneGeometry(0.7,0.42,8,2);
+const pirFlag=new THREE.Mesh(pirFlagGeo,new THREE.MeshStandardMaterial({color:0x0a0a0a,side:THREE.DoubleSide}));
 pirFlag.position.set(0.4,4.4,-0.4); pirateGroup.add(pirFlag);
 const pirSkull=new THREE.Mesh(new THREE.SphereGeometry(0.07,8,8),new THREE.MeshStandardMaterial({color:0xe8e6da,roughness:0.6}));
 pirSkull.position.set(0.4,4.42,-0.38); pirSkull.scale.z=0.5; pirateGroup.add(pirSkull);
@@ -591,7 +594,7 @@ const cbBalls=new THREE.Points(cbGeo,new THREE.PointsMaterial({color:0x101010,si
 scene.add(cbBalls);
 const cbVel=Array.from({length:CB_MAX},()=>new THREE.Vector3());
 const cbActive=new Array(CB_MAX).fill(false), cbLife=new Array(CB_MAX).fill(0), cbDmg=new Array(CB_MAX).fill(0);
-let pirateHP=0,pirateMaxHP=12,pirateActive=false,pendingFightPower=0;
+let pirateHP=0,pirateMaxHP=12,pirateActive=false,pendingFightPower=0,pirateHitFlash=0;
 
 /* ---------------- Task props ---------------- */
 // BAIL: a bucket + a bilge puddle that shrinks while bailing
@@ -846,6 +849,22 @@ function burst(color){ spMat.color.set(color); spLife=1; spMat.opacity=1; spVel=
     const a=Math.random()*6.28,e=Math.random()*1.4,s=2+Math.random()*4;
     spVel.push(new THREE.Vector3(Math.cos(a)*Math.cos(e)*s,Math.sin(e)*s+2,Math.sin(a)*Math.cos(e)*s)); } }
 
+/* ---------------- Confetti (multicolour — its own system so the single-colour sparks stay intact) ---------------- */
+const CONF=120, confGeo=new THREE.BufferGeometry(), confPos=new Float32Array(CONF*3), confCol=new Float32Array(CONF*3);
+for(let i=0;i<CONF;i++) confPos[i*3+1]=-999;
+confGeo.setAttribute('position',new THREE.BufferAttribute(confPos,3));
+confGeo.setAttribute('color',new THREE.BufferAttribute(confCol,3));
+const confMat=new THREE.PointsMaterial({size:0.16,vertexColors:true,transparent:true,opacity:0,depthWrite:false});
+const confetti=new THREE.Points(confGeo,confMat); scene.add(confetti);
+let confVel=[],confLife=0;
+const CONF_COLORS=[[0.96,0.77,0.29],[0.27,0.78,0.85],[0.27,0.88,0.54],[1,0.36,0.42],[0.80,0.50,1]];
+function confettiBurst(x,y,z){ confLife=1.5; confMat.opacity=1; confVel=[];
+  for(let i=0;i<CONF;i++){ confPos[i*3]=x||0; confPos[i*3+1]=(y===undefined?1.4:y); confPos[i*3+2]=z||0;
+    const c=CONF_COLORS[(Math.random()*CONF_COLORS.length)|0]; confCol[i*3]=c[0];confCol[i*3+1]=c[1];confCol[i*3+2]=c[2];
+    const a=Math.random()*6.28,e=Math.random()*1.2,s=2.5+Math.random()*4.5;
+    confVel.push(new THREE.Vector3(Math.cos(a)*Math.cos(e)*s,Math.sin(e)*s+3,Math.sin(a)*Math.cos(e)*s)); }
+  confGeo.attributes.color.needsUpdate=true; confGeo.attributes.position.needsUpdate=true; }
+
 /* ---------------- Physics ---------------- */
 const world=new CANNON.World({gravity:new CANNON.Vec3(0,-24,0)});
 world.broadphase=new CANNON.SAPBroadphase(world); world.allowSleep=true;
@@ -941,6 +960,7 @@ function resolveFightHit(){
   firePlayerShot();
   pirateHP=Math.max(0,pirateHP-pendingFightPower); updatePirateBar(); pendingFightPower=0;
   if(pirateHP<=0) setTimeout(()=>endPirateRaid(true),700);
+  else pirateHitFlash=1; // flash + lurch so the hit visibly registers
 }
 function startPirateRaid(){
   pirateHP=pirateMaxHP=12; pirateActive=true;
@@ -951,7 +971,7 @@ function startPirateRaid(){
 function endPirateRaid(won){
   pirateActive=false; pirateGroup.visible=false;
   $('stFight').style.display='none'; $('pirateHud').classList.remove('show');
-  if(won){ state.gold+=35; sCoin(); burst(0xff6644); banner('Pirates Repelled!','You looted their hold — +35 gold','var(--good)'); }
+  if(won){ state.gold+=35; sCoin(); confettiBurst(pirateGroup.position.x,0.6,0); banner('Pirates Repelled!','You looted their hold — +35 gold','var(--good)'); }
   else { state.water=Math.min(99,state.water+10); sThunder(); banner('Broadside Hit!','The cannonade flooded the hold','var(--bad)'); }
   refresh();
 }
@@ -1520,8 +1540,22 @@ function animate(){
   // pirate ship bob + drift toward player if raid active
   if(pirateActive){
     const pirTarg=5.5; pirateGroup.position.x+=(pirTarg-pirateGroup.position.x)*dt*0.25;
-    pirateGroup.position.y=-1.2+Math.sin(t*0.85+1.2)*0.1;
+    pirateGroup.position.y=-0.1+Math.sin(t*0.85+1.2)*0.1; // float on the waves like the player ship (was sitting at the waterline)
     pirateGroup.rotation.y=Math.sin(t*0.4)*0.08;
+    // billow the sail + flag so the ship reads 3D, not flat
+    const psp=pirSailGeo.attributes.position.array;
+    for(let i=0;i<psp.length;i+=3){ psp[i+2]=Math.sin(pirSailBase[i]*1.5+t*2.2)*0.18*(0.4+(pirSailBase[i+1]+1.25)/2.5); }
+    pirSailGeo.attributes.position.needsUpdate=true; pirSailGeo.computeVertexNormals();
+    const pff=pirFlagGeo.attributes.position.array;
+    for(let i=0;i<pff.length;i+=3){ pff[i+2]=Math.sin(pff[i]*5+t*7)*0.07*((pff[i]+0.35)/0.7); }
+    pirFlagGeo.attributes.position.needsUpdate=true;
+    // hit feedback: flash the hull red and lurch away from the player, then settle
+    pirateGroup.rotation.z = pirateHitFlash>0 ? -pirateHitFlash*0.12 : 0;
+    if(pirateHitFlash>0){
+      pirHullMat.emissive.setRGB(pirateHitFlash*0.6,0,0);
+      pirateHitFlash=Math.max(0,pirateHitFlash-dt*2.2);
+      if(pirateHitFlash===0) pirHullMat.emissive.setRGB(0,0,0);
+    }
   }
 
   // cannonballs — player shots (dmg 0) arc to the pirate; pirate salvo balls (dmg>0)
@@ -1548,6 +1582,12 @@ function animate(){
   if(spLife>0){ spLife-=dt*0.9; spMat.opacity=Math.max(0,spLife);
     for(let i=0;i<SP;i++){ spVel[i].y-=dt*6; spPos[i*3]+=spVel[i].x*dt; spPos[i*3+1]+=spVel[i].y*dt; spPos[i*3+2]+=spVel[i].z*dt; }
     spGeo.attributes.position.needsUpdate=true; }
+
+  // confetti (pirate-defeat celebration)
+  if(confLife>0){ confLife-=dt*0.7; confMat.opacity=Math.max(0,Math.min(1,confLife));
+    for(let i=0;i<CONF;i++){ confVel[i].y-=dt*5; confPos[i*3]+=confVel[i].x*dt; confPos[i*3+1]+=confVel[i].y*dt; confPos[i*3+2]+=confVel[i].z*dt; }
+    confGeo.attributes.position.needsUpdate=true;
+    if(confLife<=0){ for(let i=0;i<CONF;i++) confPos[i*3+1]=-999; confGeo.attributes.position.needsUpdate=true; } }
 
   renderer.render(scene,camera);
 }
