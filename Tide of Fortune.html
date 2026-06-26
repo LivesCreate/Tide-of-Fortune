@@ -596,10 +596,11 @@ scene.add(islandGroup);
 // rigging silhouette — but in a dark blue-on-navy palette and at ~60% the size, so
 // it reads as a smaller, sinister twin of the hero ship rather than a black slab.
 const pirateGroup=new THREE.Group();
-const pirHullMat=new THREE.MeshStandardMaterial({color:0x101f33,roughness:0.86,metalness:0.06});
-const pirWoodMat=new THREE.MeshStandardMaterial({color:0x16283d,roughness:0.84});
-const pirTrimMat=new THREE.MeshStandardMaterial({color:0x223a52,roughness:0.8});
-const pirSailMat=new THREE.MeshStandardMaterial({color:0x2a3c52,roughness:0.95,side:THREE.DoubleSide});
+const pirHullMat=new THREE.MeshStandardMaterial({color:0x18222e,roughness:0.88,metalness:0.06}); // dark charcoal-navy hull
+const pirWoodMat=new THREE.MeshStandardMaterial({color:0x35261a,roughness:0.85});               // weathered brown deck
+const pirTrimMat=new THREE.MeshStandardMaterial({color:0x3f2c1b,roughness:0.8});                // brown masts & spars
+const pirAccentMat=new THREE.MeshStandardMaterial({color:0x6e2a1a,roughness:0.78});             // oxblood rail-cap + hull stripe
+const pirSailMat=new THREE.MeshStandardMaterial({color:0x6a6354,roughness:0.95,side:THREE.DoubleSide}); // tattered grey canvas
 const PB={zBow:-2.5,zStern:2.1,beam:1.85,depth:1.5};  // ~60% of the player's SHIP dims
 function hb(z){ if(z<=0){const a=-PB.zBow;return PB.beam*Math.sqrt(Math.max(0,1-(z/a)*(z/a)));}
   const u=Math.min(1,z/PB.zStern);return PB.beam*(1-0.42*Math.pow(u,1.5)); }
@@ -620,28 +621,31 @@ const mastZ=-0.4;
   for(let i=0;i<rim.length;i++){const a=rim[i],b=rim[(i+1)%rim.length],ha=rh(a[1]),hbz=rh(b[1]);
     wp.push(a[0],0,a[1], b[0],0,b[1], b[0],hbz,b[1], a[0],0,a[1], b[0],hbz,b[1], a[0],ha,a[1]);}
   const wg=new THREE.BufferGeometry(); wg.setAttribute('position',new THREE.Float32BufferAttribute(wp,3)); wg.computeVertexNormals();
-  pirateGroup.add(new THREE.Mesh(wg,new THREE.MeshStandardMaterial({color:0x14263a,roughness:0.86,side:THREE.DoubleSide})));
+  pirateGroup.add(new THREE.Mesh(wg,new THREE.MeshStandardMaterial({color:0x2a1f15,roughness:0.86,side:THREE.DoubleSide}))); // brown bulwark
   pirateGroup.add(new THREE.Mesh(new THREE.TubeGeometry(
-    new THREE.CatmullRomCurve3(rim.map(p=>new THREE.Vector3(p[0],rh(p[1]),p[1])),true),rim.length*2,0.04,5,true),pirTrimMat));
+    new THREE.CatmullRomCurve3(rim.map(p=>new THREE.Vector3(p[0],rh(p[1]),p[1])),true),rim.length*2,0.04,5,true),pirAccentMat)); // oxblood rail cap
   pirateGroup.add(new THREE.Mesh(new THREE.TubeGeometry(
-    new THREE.CatmullRomCurve3(rim.map(p=>new THREE.Vector3(p[0]*1.01,-0.35,p[1])),true),rim.length*2,0.05,5,true),pirHullMat));
+    new THREE.CatmullRomCurve3(rim.map(p=>new THREE.Vector3(p[0]*1.01,-0.35,p[1])),true),rim.length*2,0.05,5,true),pirAccentMat)); // oxblood rubbing strake
 })();
 // mast, yard, billowing dark-blue sail, crow's nest, skull flag, rigging
-const pirMast=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.13,4.2,10),pirTrimMat);
-pirMast.position.set(0,2.0,mastZ); pirMast.castShadow=true; pirateGroup.add(pirMast);
+const pirMast=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.13,4.8,10),pirTrimMat);
+pirMast.position.set(0,2.2,mastZ); pirMast.castShadow=true; pirateGroup.add(pirMast); // taller so the flag flies clear at the masthead
 const pirYard=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,2.8,8),pirTrimMat);
-pirYard.rotation.z=Math.PI/2; pirYard.position.set(0,3.1,mastZ); pirateGroup.add(pirYard);
+pirYard.rotation.z=Math.PI/2; pirYard.position.set(0,3.35,mastZ); pirateGroup.add(pirYard);
 const pirSailGeo=new THREE.PlaneGeometry(2.6,2.3,12,10); // segmented so it can billow in 3D
 const pirSail=new THREE.Mesh(pirSailGeo,pirSailMat);
-pirSail.position.set(0,2.05,mastZ+0.18); pirateGroup.add(pirSail); // in front of the mast so the billow can't clip it
+pirSail.position.set(0,2.15,mastZ+0.18); pirateGroup.add(pirSail); // raised so it hangs from the yard, not draped on the crew
 const pirSailBase=pirSailGeo.attributes.position.array.slice();
-const pirNest=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.22,0.3,10,1,true),pirTrimMat);
-pirNest.position.set(0,3.7,mastZ); pirateGroup.add(pirNest);
+// crow's nest — a proper closed basket (ring wall + floor) so it no longer reads as a half-open ring
+const pirNest=new THREE.Group();
+pirNest.add(new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.24,0.34,12,1,true),pirTrimMat)); // basket wall
+pirNest.add(meshAt(new THREE.CylinderGeometry(0.26,0.24,0.05,12),pirWoodMat,0,-0.16,0));     // basket floor
+pirNest.position.set(0,3.95,mastZ); pirateGroup.add(pirNest);
 const pirFlagGeo=new THREE.PlaneGeometry(0.62,0.38,8,2);
 const pirFlag=new THREE.Mesh(pirFlagGeo,new THREE.MeshStandardMaterial({color:0x0a1018,side:THREE.DoubleSide}));
-pirFlag.position.set(0.34,4.0,mastZ); pirateGroup.add(pirFlag);
+pirFlag.position.set(0.34,4.45,mastZ); pirateGroup.add(pirFlag); // hoisted to the very top of the mast
 const pirSkull=new THREE.Mesh(new THREE.SphereGeometry(0.06,8,8),new THREE.MeshStandardMaterial({color:0xe8e6da,roughness:0.6}));
-pirSkull.position.set(0.34,4.02,mastZ+0.02); pirSkull.scale.z=0.5; pirateGroup.add(pirSkull);
+pirSkull.position.set(0.34,4.47,mastZ+0.02); pirSkull.scale.z=0.5; pirateGroup.add(pirSkull);
 const pRopeMat=new THREE.LineBasicMaterial({color:0x0a1420});
 function pirRope(a,b){ pirateGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([a,b]),pRopeMat)); }
 pirRope(new THREE.Vector3(0,3.9,mastZ),new THREE.Vector3(0,0.4,PB.zBow+0.2));   // forestay
@@ -724,40 +728,56 @@ function raiderMoveTo(r,tx,tz,dt,speed){
   return false;
 }
 const pirateCrew=[];
+// where a gunner stands while working a cannon: just inboard of the gun, on the deck (clamped inside the rail)
+function gunStand(ci){ const c=pirCannons[ci].position; const mx=Math.max(0.12,hb(c.z)*0.7);
+  return {x:Math.max(-mx, c.x+0.4), z:c.z}; }
 for(let i=0;i<6;i++){
   const r=makeRaider();
+  const gun = i<3 ? i : null;                 // first three crew are dedicated gunners, posted at the 3 cannons
   const z=PB.zBow*0.4 + (i/6)*(PB.zStern*0.7 - PB.zBow*0.4);
   const x=(Math.random()*2-1)*Math.max(0.12,hb(z)*0.5);
-  const ai={x,z,tx:x,tz:z,pause:Math.random()*1.5,step:Math.random()*6,
-    speed:0.5+Math.random()*0.35,phase:'walk',pull:0,cx:0,cz:0,baseY:0.05};
-  r.position.set(x,ai.baseY,z); r.userData.ai=ai; pickWaypoint(ai);
+  const ai={x,z,tx:x,tz:z,px:x,pz:z,stuck:0,pause:Math.random()*1.5,step:Math.random()*6,
+    speed:0.5+Math.random()*0.35,gun,firing:false,pull:0,baseY:0.05};
+  r.position.set(x,ai.baseY,z); r.userData.ai=ai; if(gun==null) pickWaypoint(ai);
   pirateGroup.add(r); pirateCrew.push(r);
 }
 function updatePirateCrew(dt,t){
   for(const r of pirateCrew){
     const ai=r.userData.ai;
-    if(ai.phase==='man'){
-      if(raiderMoveTo(r,ai.cx,ai.cz,dt,1.0)){ ai.phase='pull'; ai.pull=0; }
-    } else if(ai.phase==='pull'){
-      ai.pull+=dt; raiderPull(r,ai.pull);
-      if(ai.pull>=0.7){ resetRaider(r); ai.phase='walk'; ai.pause=0.4+Math.random(); pickWaypoint(ai); }
+    if(ai.gun!=null){
+      // GUNNER: march to a post beside the cannon, then STAND facing the player and work the lanyard on fire
+      const st=gunStand(ai.gun);
+      if(raiderMoveTo(r,st.x,st.z,dt,1.3)){
+        r.rotation.y += (-Math.PI/2 - r.rotation.y)*0.25;          // face the player (-x)
+        if(ai.firing){ ai.pull+=dt; raiderPull(r,ai.pull); if(ai.pull>=0.7){ ai.firing=false; resetRaider(r); } }
+        else { resetRaider(r);                                      // stand ready, watching the sea
+          r.userData.armR.rotation.x=-0.55+Math.sin(t*1.3+ai.gun)*0.05;
+          r.userData.armL.rotation.x=-0.18; }
+      }
     } else if(ai.pause>0){
       ai.pause-=dt; resetRaider(r);
       r.userData.armL.rotation.x=Math.sin(t*1.6+r.position.x*3)*0.06; // idle sway + look around
       r.userData.armR.rotation.x=-r.userData.armL.rotation.x;
       r.rotation.y += (Math.sin(t*0.5+ai.step)*0.8 - r.rotation.y)*dt*1.5;
     } else if(raiderMoveTo(r,ai.tx,ai.tz,dt,ai.speed)){
-      ai.pause=0.5+Math.random()*1.6; pickWaypoint(ai);
+      ai.pause=0.5+Math.random()*1.6; pickWaypoint(ai); ai.stuck=0;
+    } else {
+      // deadlock breaker: if a wanderer is being pinned in place (separation/clamp cancelling its motion), repick a target
+      const moved=Math.hypot(r.position.x-ai.px, r.position.z-ai.pz);
+      ai.stuck = moved<0.005 ? ai.stuck+dt : 0;
+      if(ai.stuck>0.5){ pickWaypoint(ai); ai.stuck=0; }
     }
-    // separation so crew never overlap each other
-    for(const o of pirateCrew){ if(o===r) continue;
-      const dx=r.position.x-o.position.x, dz=r.position.z-o.position.z, d=Math.hypot(dx,dz);
-      if(d>0.001&&d<0.3){ const p=(0.3-d); r.position.x+=dx/d*p*dt*9; r.position.z+=dz/d*p*dt*9; } }
+    // separation — only nudge wanderers apart; gunners hold their posts
+    if(ai.gun==null){
+      for(const o of pirateCrew){ if(o===r) continue;
+        const dx=r.position.x-o.position.x, dz=r.position.z-o.position.z, d=Math.hypot(dx,dz);
+        if(d>0.001&&d<0.34){ const p=(0.34-d); r.position.x+=dx/d*p*dt*7; r.position.z+=dz/d*p*dt*7; } }
+    }
     // hard-clamp inside the deck (never clip the railings or step onto the sea)
     const mx=Math.max(0.12,hb(r.position.z)*0.74);
     r.position.x=Math.max(-mx,Math.min(mx,r.position.x));
     r.position.z=Math.max(PB.zBow*0.55,Math.min(PB.zStern*0.82,r.position.z));
-    ai.x=r.position.x; ai.z=r.position.z;
+    ai.x=r.position.x; ai.z=r.position.z; ai.px=r.position.x; ai.pz=r.position.z;
   }
 }
 
@@ -786,7 +806,7 @@ scene.add(pirateGroup);
 const CB_MAX=12, cbGeo=new THREE.BufferGeometry(), cbPos=new Float32Array(CB_MAX*3);
 for(let i=0;i<CB_MAX;i++) cbPos[i*3+1]=-999; // park unused balls offscreen
 cbGeo.setAttribute('position',new THREE.BufferAttribute(cbPos,3));
-const cbBalls=new THREE.Points(cbGeo,new THREE.PointsMaterial({color:0x101010,size:0.26,transparent:true,opacity:0,depthWrite:false}));
+const cbBalls=new THREE.Points(cbGeo,new THREE.PointsMaterial({color:0xffd6a0,size:0.6,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));
 scene.add(cbBalls);
 const cbVel=Array.from({length:CB_MAX},()=>new THREE.Vector3());
 const cbActive=new Array(CB_MAX).fill(false), cbLife=new Array(CB_MAX).fill(0), cbDmg=new Array(CB_MAX).fill(0);
@@ -1153,12 +1173,10 @@ function fireCannon(ci){
   const cannon=pirCannons[ci]; cannon.userData.muzzle.getWorldPosition(_mp);
   muzzleFlash(_mp.clone()); sCannonBoom(); if(Math.random()<0.6) sPirateYell();
   const tx=(Math.random()-0.5)*2, tz=(Math.random()-0.5)*2; // land somewhere on the player deck
-  spawnBall(_mp.x,_mp.y,_mp.z,(tx-_mp.x)*0.92,3.2,(tz-_mp.z)*0.92,4,1.3);
-  // send the closest off-duty raider to man the gun (visible lanyard pull)
-  const cl=cannon.position; let best=null,bd=1e9;
-  for(const r of pirateCrew){ if(r.userData.ai.phase==='pull') continue;
-    const d=Math.hypot(r.position.x-(cl.x+0.32),r.position.z-cl.z); if(d<bd){bd=d;best=r;} }
-  if(best){ const ai=best.userData.ai; ai.phase='man'; ai.cx=cl.x+0.34; ai.cz=cl.z; }
+  spawnBall(_mp.x,_mp.y,_mp.z,(tx-_mp.x)*0.82,3.2,(tz-_mp.z)*0.82,4,1.5); // slightly slower so the glowing shot is trackable
+  // the gunner posted at this cannon yanks the firing lanyard
+  const gunner=pirateCrew.find(r=>r.userData.ai.gun===ci);
+  if(gunner){ const ai=gunner.userData.ai; ai.firing=true; ai.pull=0; }
 }
 // pirate bombardment — 1/2/3 of the ship's guns commonly; rarely a surrounding volley too
 function firePirateSalvo(){
